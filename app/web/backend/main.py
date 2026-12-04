@@ -1,4 +1,5 @@
 import os
+import random
 import sys
 import threading
 from datetime import datetime, timedelta, timezone
@@ -25,6 +26,7 @@ from src.search import hybrid_search, search
 
 JWT_SECRET = os.getenv("JWT_SECRET", "")
 JWT_HOURS = int(os.getenv("JWT_HOURS", "24"))
+INR_PER_USD = float(os.getenv("INR_PER_USD", "88"))   # set the current rate in .env
 CORS_ORIGINS = [o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",") if o.strip()]
 if not JWT_SECRET:
     raise RuntimeError("Set JWT_SECRET in .env (a long random string)")
@@ -45,7 +47,7 @@ df_idx = df.set_index("product_id")
 NAMES = df_idx["name"]
 OUT_OF_STOCK = set(df.loc[df["is_out_of_stock"], "product_id"])
 IN_STOCK = set(df["product_id"]) - OUT_OF_STOCK
-BY_CATEGORY = {c: set(g["product_id"]) for c, g in df.groupby("category")}
+BY_CATEGORY = {c: set(g["product_id"]) for c, g in df.groupby("subcategory")}   # <- only this line changed
 
 # ---------------- semantic search embeddings (None until built) ----------------
 EMB = load_embeddings(df)
@@ -119,6 +121,10 @@ class CartQty(BaseModel):
     quantity: int = Field(ge=0, le=20)
 
 
+class CategoriesIn(BaseModel):
+    categories: list[str]
+
+
 # ---------------- serialization ----------------
 def _py(v):
     if v is None:
@@ -148,7 +154,9 @@ def serialize(pids, uid=None, reasons=None, detail=False):
         item = {
             "product_id": pid, "name": _py(r["name"]), "brand": _py(r["brand"]),
             "category": _py(r["category"]), "subcategory": _py(r["subcategory"]),
-            "price_usd": _py(r["price_usd"]), "size": _py(r["size"]),
+            "price_usd": _py(r["price_usd"]),
+            "price_inr": round(float(r["price_usd"]) * INR_PER_USD) if pd.notna(r["price_usd"]) else None,
+            "size": _py(r["size"]),
             "is_new": bool(r["is_new"]), "is_limited_edition": bool(r["is_limited_edition"]),
             "is_sephora_exclusive": bool(r["is_sephora_exclusive"]), "is_online_only": bool(r["is_online_only"]),
             "in_stock": pid not in OUT_OF_STOCK,
@@ -171,6 +179,12 @@ def _seeds(uid):
     """Products the user reacted to positively (likes, purchases, ratings 3-5)."""
     m = get_model()
     return list(set(interactions.liked_product_ids(uid)) | (m.seen(uid) - m.disliked.get(uid, set())))
+
+
+def _chosen_categories(uid):
+    with engine.connect() as c:
+        rows = c.execute(text("SELECT category FROM user_categories WHERE user_id=:u"), {"u": uid}).all()
+    return [r[0] for r in rows]
 
 
 # ---------------- routes: auth ----------------
@@ -203,19 +217,45 @@ def me(user=Depends(current_user)):
     return {"user_id": user["uid"], "username": user["username"]}
 
 
-# ---------------- routes: browsing ----------------
+# ---------------- routes: categories (onboarding) ----------------
 @app.get("/api/categories")
 def categories():
-    return sorted(c for c in df["category"].dropna().unique())
+    subs = sorted(df.loc[~df["is_out_of_stock"], "subcategory"].dropna().unique())
+    return [{"category": s, "subcategories": []} for s in subs]
 
 
+@app.get("/api/me/categories")
+def my_categories(user=Depends(current_user)):
+    return _chosen_categories(user["uid"])
+
+
+@app.put("/api/me/categories")
+def set_my_categories(body: CategoriesIn, user=Depends(current_user)):
+    cats = [c for c in dict.fromkeys(body.categories) if c in BY_CATEGORY]
+    with engine.begin() as c:
+        c.execute(text("DELETE FROM user_categories WHERE user_id=:u"), {"u": user["uid"]})
+        for cat in cats:
+            c.execute(text("INSERT INTO user_categories (user_id, category) VALUES (:u, :c)"),
+                      {"u": user["uid"], "c": cat})
+    return {"categories": cats}
+
+
+# ---------------- routes: browsing ----------------
 @app.get("/api/recommendations")
 def recommendations(limit: int = 12, user=Depends(optional_user)):
     limit = max(1, min(limit, 30))
     model = get_model()
+
+    def random_pick(pool):
+        pool = sorted(pool) or sorted(IN_STOCK)
+        return random.sample(pool, min(limit, len(pool)))
+
     if user is None:
         top = [p for p, _ in model.top_products(limit, "engagement", IN_STOCK)]
-        return {"mode": "community", "items": serialize(top, None, {p: "Popular with our users" for p in top})}
+        if top:
+            return {"mode": "community", "items": serialize(top, None, {p: "Popular with our users" for p in top})}
+        pick = random_pick(IN_STOCK)
+        return {"mode": "browse", "items": serialize(pick)}
 
     uid = user["uid"]
     liked_list = interactions.liked_product_ids(uid)
@@ -230,6 +270,14 @@ def recommendations(limit: int = 12, user=Depends(optional_user)):
         else:
             reasons[r["product_id"]] = "Popular with our users"
     mode = "community" if recs and all(r["source"] == "community" for r in recs) else "personal"
+
+    # no personal signal yet: random products from the categories chosen at onboarding
+    if mode == "community" or not recs:
+        cats = _chosen_categories(uid)
+        pool = IN_STOCK & set().union(*(BY_CATEGORY.get(c, set()) for c in cats)) if cats else set()
+        pick = random_pick(pool)
+        return {"mode": "onboarding", "items": serialize(pick, uid, {p: "From your chosen categories" for p in pick})}
+
     return {"mode": mode, "alpha": recs[0]["alpha"] if recs else 0.0,
             "items": serialize([r["product_id"] for r in recs], uid, reasons)}
 
@@ -244,17 +292,22 @@ def top(sort: str = "engagement", category: str = "All", limit: int = 12, user=D
 
 
 @app.get("/api/products/search")
-def product_search(q: str, limit: int = 20, user=Depends(optional_user)):
-    limit = max(1, min(limit, 40))
-    if not q.strip():
-        return {"items": [], "applied": {}}
+def product_search(q: str = "", category: str = "All", limit: int = 60, user=Depends(optional_user)):
+    limit = max(1, min(limit, 100))
     uid = user["uid"] if user else None
+    allowed = IN_STOCK if category == "All" else IN_STOCK & BY_CATEGORY.get(category, set())
+
+    if not q.strip():  # category browsing, no text query
+        ids = sorted(allowed, key=lambda p: str(NAMES.get(p, "")))[:limit]
+        return {"items": serialize(ids, uid), "applied": {}}
+
     if EMB is not None:
-        ids, applied = hybrid_search(df, EMB, q, n=limit, exclude_ids=OUT_OF_STOCK,
+        exclude = set(df_idx.index) - allowed   # everything outside the chosen category / out of stock
+        ids, applied = hybrid_search(df, EMB, q, n=limit, exclude_ids=exclude,
                                      seeds=_seeds(uid) if uid else None)
     else:  # embeddings not built: keyword search only
-        found = search(df, q, limit * 2)
-        ids = [p for p in found["product_id"] if p not in OUT_OF_STOCK][:limit]
+        found = search(df, q, limit * 3)
+        ids = [p for p in found["product_id"] if p in allowed][:limit]
         applied = {}
     return {"items": serialize(ids, uid), "applied": applied}
 
@@ -317,8 +370,9 @@ def _cart_payload(uid):
     items = serialize([c["product_id"] for c in cart], uid)
     for it in items:
         it["quantity"] = qty[it["product_id"]]
-    total = round(sum((c["price_usd"] or 0) * c["quantity"] for c in cart), 2)
-    return {"items": items, "total_usd": total, "item_count": sum(qty.values())}
+    return {"items": items,
+            "total_inr": sum((it["price_inr"] or 0) * it["quantity"] for it in items),
+            "item_count": sum(qty.values())}
 
 
 def _cart_call(fn, *args):
