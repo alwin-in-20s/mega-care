@@ -1,0 +1,33 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+*.egg-info/
+
+# Secrets and local config
+.env
+.env.*
+!.env.example
+
+# Data and generated models (rebuildable)
+data/raw/
+data/processed/
+models/
+*.dump
+*.sql.gz
+
+# Node / frontend
+node_modules/
+app/web/frontend/dist/
+app/web/frontend/.vite/
+npm-debug.log*
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

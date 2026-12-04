@@ -1,0 +1,29 @@
+# Data and ML
+pandas
+numpy
+scipy
+scikit-learn
+fastembed
+
+# Database
+psycopg2-binary
+python-dotenv
+
+# Backend API
+fastapi
+uvicorn[standard]
+pydantic
+PyJWT
+bcrypt
+
+# Streamlit test UI
+streamlit
+
+# Notebooks and plots
+ipykernel
+matplotlib
+seaborn
+
+# Dev
+pytest
+ruff
