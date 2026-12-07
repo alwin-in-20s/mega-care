@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../lib/api";
+import AuthShell, { FIELD } from "../components/AuthShell";
+import { Button } from "../components/ui";
 
 export default function Register() {
   const [username, setU] = useState("");
@@ -29,22 +31,22 @@ export default function Register() {
     }
   };
 
-  const field = "w-full border border-neutral-300 rounded px-3 py-3 text-sm focus:outline-none focus:border-black";
   return (
-    <div className="max-w-sm mx-auto px-4 py-16">
-      <h1 className="text-3xl text-center mb-8">Create account</h1>
+    <AuthShell
+      title="Create your account"
+      subtitle="It takes a few seconds. Then pick what you love."
+      footer={<>Already have an account? <Link to="/login" className="underline text-rosewood">Sign in</Link></>}
+    >
       <form onSubmit={submit} className="space-y-4">
-        <input className={field} placeholder="Username" value={username} onChange={(e) => setU(e.target.value)} required />
-        <input type="password" className={field} placeholder="Password" value={password} onChange={(e) => setP(e.target.value)} required />
-        <input type="password" className={field} placeholder="Confirm password" value={confirm} onChange={(e) => setC(e.target.value)} required />
-        {error && <p className="text-sm text-red-600">{error}</p>}
-        <button disabled={busy} className="w-full bg-black text-white py-3 text-sm tracking-widest uppercase disabled:opacity-60">
-          {busy ? "Creating…" : "Create account"}
-        </button>
+        <input className={FIELD} placeholder="Username" value={username}
+               onChange={(e) => setU(e.target.value)} required />
+        <input type="password" className={FIELD} placeholder="Password (6+ characters)" value={password}
+               onChange={(e) => setP(e.target.value)} required />
+        <input type="password" className={FIELD} placeholder="Confirm password" value={confirm}
+               onChange={(e) => setC(e.target.value)} required />
+        {error && <p className="text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">{error}</p>}
+        <Button disabled={busy} className="w-full rounded-xl">{busy ? "Creating…" : "Create account"}</Button>
       </form>
-      <p className="text-sm text-center mt-6 text-neutral-600">
-        Already have an account? <Link to="/login" className="underline">Sign in</Link>
-      </p>
-    </div>
+    </AuthShell>
   );
 }

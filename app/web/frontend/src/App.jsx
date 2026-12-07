@@ -1,9 +1,10 @@
-// src/App.jsx
 import { Routes, Route, Outlet } from "react-router-dom";
 import Header from "./components/Header";
 import Footer from "./components/Footer";
 import MobileTabBar from "./components/MobileTabBar";
 import ProtectedRoute from "./components/ProtectedRoute";
+import GuestRoute from "./components/GuestRoute";
+import Landing from "./pages/Landing";
 import Home from "./pages/Home";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
@@ -11,12 +12,12 @@ import Onboarding from "./pages/Onboarding";
 import Search from "./pages/Search";
 import ProductDetails from "./pages/ProductDetails";
 import Likes from "./pages/Likes";
+import Cart from "./pages/Cart";
+import Checkout from "./pages/Checkout";
+import Orders from "./pages/Orders";
 
-const Stub = ({ name }) => (
-  <div className="max-w-7xl mx-auto px-4 py-16 text-center text-neutral-500">{name} (coming next)</div>
-);
-
-function Layout() {
+// Full shop layout (logged-in pages)
+function ShopLayout() {
   return (
     <>
       <Header />
@@ -27,24 +28,37 @@ function Layout() {
   );
 }
 
+function PlainLayout() {
+  return <Outlet />;
+}
+
 export default function App() {
   return (
     <Routes>
-      <Route element={<Layout />}>
-        {/* public */}
-        <Route path="/" element={<Home />} />
-        <Route path="/search" element={<Search />} />
-        <Route path="/product/:id" element={<ProductDetails />} />
+      {/* landing: logged-out only */}
+      <Route element={<GuestRoute />}>
+        <Route path="/" element={<Landing />} />
+      </Route>
+
+      {/* auth pages */}
+      <Route element={<PlainLayout />}>
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
-
-        {/* requires login */}
         <Route element={<ProtectedRoute />}>
           <Route path="/onboarding" element={<Onboarding />} />
+        </Route>
+      </Route>
+
+      {/* everything else needs login */}
+      <Route element={<ProtectedRoute />}>
+        <Route element={<ShopLayout />}>
+          <Route path="/home" element={<Home />} />
+          <Route path="/search" element={<Search />} />
+          <Route path="/product/:id" element={<ProductDetails />} />
           <Route path="/likes" element={<Likes />} />
-          <Route path="/cart" element={<Stub name="Cart" />} />
-          <Route path="/checkout" element={<Stub name="Checkout" />} />
-          <Route path="/orders" element={<Stub name="Orders" />} />
+          <Route path="/cart" element={<Cart />} />
+          <Route path="/checkout" element={<Checkout />} />
+          <Route path="/orders" element={<Orders />} />
         </Route>
       </Route>
     </Routes>

@@ -21,4 +21,4 @@ CREATE TABLE IF NOT EXISTS order_items (
     PRIMARY KEY (order_id, product_id)
 );
 
-CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id);  
+CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id);

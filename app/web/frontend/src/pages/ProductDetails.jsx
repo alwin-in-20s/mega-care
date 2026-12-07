@@ -4,6 +4,10 @@ import { api, inr } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 import ProductCard from "../components/ProductCard";
+import ProductImage from "../components/ProductImage";
+import PageBackground from "../components/PageBackground";
+import Reveal from "../components/Reveal";
+import { Button, Section, SectionHeader, Skeleton } from "../components/ui";
 
 // Sephora text fields often look like "['Vegan', 'Good for: Dryness']"
 const toList = (s) => {
@@ -22,7 +26,7 @@ function Stars({ value, onPick }) {
           onMouseEnter={() => setHover(n)}
           onClick={() => onPick(n)}
           aria-label={`Rate ${n}`}
-          className={`text-2xl leading-none ${n <= shown ? "text-black" : "text-neutral-300"}`}
+          className={`text-3xl leading-none transition hover:scale-110 ${n <= shown ? "text-gold" : "text-neutral-300"}`}
         >
           ★
         </button>
@@ -31,15 +35,19 @@ function Stars({ value, onPick }) {
   );
 }
 
-function Row({ title, items }) {
+function Row({ tone, title, items }) {
   if (!items?.length) return null;
   return (
-    <section className="mt-14">
-      <h2 className="text-2xl mb-6">{title}</h2>
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-x-4 gap-y-8">
-        {items.map((p) => <ProductCard key={p.product_id} p={p} />)}
+    <Section tone={tone}>
+      <Reveal><SectionHeader title={title} /></Reveal>
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-4 md:gap-5">
+        {items.map((p, i) => (
+          <Reveal key={p.product_id} delay={(i % 5) * 80}>
+            <ProductCard p={p} />
+          </Reveal>
+        ))}
       </div>
-    </section>
+    </Section>
   );
 }
 
@@ -75,7 +83,7 @@ export default function ProductDetails() {
   const pickRating = async (n) => {
     if (!isAuthed) return needLogin();
     const prev = rating;
-    const next = prev === n ? null : n;      // click the same star again to remove
+    const next = prev === n ? null : n;
     setRating(next);
     try { await (next ? api.rate(id, next) : api.unrate(id)); } catch { setRating(prev); }
   };
@@ -91,83 +99,118 @@ export default function ProductDetails() {
   };
 
   if (error && !p) return <div className="max-w-3xl mx-auto px-4 py-16 text-red-600 text-sm">{error}</div>;
-  if (!p) return <div className="max-w-3xl mx-auto px-4 py-16 text-sm text-neutral-400">Loading…</div>;
+
+  if (!p) {
+    return (
+      <div className="max-w-7xl mx-auto px-4 py-10 grid md:grid-cols-2 gap-10">
+        <Skeleton className="aspect-square rounded-3xl" />
+        <div className="space-y-4">
+          <Skeleton className="h-4 w-1/4" />
+          <Skeleton className="h-10 w-3/4" />
+          <Skeleton className="h-6 w-1/3" />
+          <Skeleton className="h-40 w-full" />
+        </div>
+      </div>
+    );
+  }
 
   const highlights = toList(p.highlights);
   const ingredients = toList(p.ingredients);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-8">
-      <p className="text-xs text-neutral-500">
-        <Link to="/" className="underline">Home</Link> /{" "}
-        <Link to={`/search?category=${encodeURIComponent(p.subcategory || "")}`} className="underline">{p.subcategory}</Link>
-      </p>
-
-      <div className="grid md:grid-cols-2 gap-10 mt-6">
-        <div className="relative aspect-square bg-neutral-100 flex items-center justify-center">
-          <span className="font-serif text-8xl text-neutral-300">{(p.brand || "?")[0]}</span>
-          {p.is_new && <span className="absolute top-3 left-3 bg-black text-white text-[10px] tracking-widest uppercase px-2 py-1">New</span>}
-        </div>
-
-        <div>
-          <p className="text-xs tracking-widest uppercase text-neutral-500">{p.brand}</p>
-          <h1 className="text-3xl mt-2">{p.name}</h1>
-          {p.size && <p className="text-sm text-neutral-500 mt-1">{p.size}</p>}
-
-          <p className="text-xl mt-4">{inr(p.price_inr)}</p>
-
-          <p className="text-sm text-neutral-500 mt-2">
-            {p.rating_count > 0 ? <>★ {p.rating_avg?.toFixed(1)} ({p.rating_count} rating{p.rating_count === 1 ? "" : "s"})</> : "No ratings yet"}
-            {p.likes > 0 && <> · {p.likes} like{p.likes === 1 ? "" : "s"}</>}
+    <div>
+      <PageBackground variant="mesh">
+        <div className="max-w-7xl mx-auto px-4 pt-6 pb-14">
+          <p className="text-xs text-neutral-500">
+            <Link to="/home" className="underline">Home</Link> /{" "}
+            <Link to={`/search?category=${encodeURIComponent(p.subcategory || "")}`} className="underline">{p.subcategory}</Link>
           </p>
 
-          <div className="mt-6">
-            <p className="text-xs tracking-widest uppercase mb-2">{rating ? "Your rating" : "Rate this product"}</p>
-            <Stars value={rating} onPick={pickRating} />
+          <div className="grid md:grid-cols-2 gap-10 md:gap-14 mt-6">
+            {/* image: stays in view while the details scroll */}
+            <div className="md:sticky md:top-44 self-start">
+              <Reveal>
+                <div className="relative">
+                  <ProductImage product={p} priority className="rounded-3xl shadow-xl ring-1 ring-white" />
+                  {p.is_new && (
+                    <span className="absolute top-4 left-4 bg-ink text-white text-[10px] tracking-widest uppercase px-3 py-1 rounded-full">
+                      New
+                    </span>
+                  )}
+                </div>
+              </Reveal>
+            </div>
+
+            {/* details card */}
+            <Reveal delay={150}>
+              <div className="bg-white/90 backdrop-blur rounded-3xl shadow-xl border border-white p-8 md:p-10">
+                <p className="text-xs tracking-widest uppercase text-neutral-500">{p.brand}</p>
+                <h1 className="font-serif text-3xl md:text-4xl mt-2">{p.name}</h1>
+                {p.size && <p className="text-sm text-neutral-500 mt-1">{p.size}</p>}
+
+                <p className="text-2xl mt-5">{inr(p.price_inr)}</p>
+
+                <p className="text-sm text-neutral-500 mt-2">
+                  {p.rating_count > 0
+                    ? <><span className="text-gold">★</span> {p.rating_avg?.toFixed(1)} ({p.rating_count} rating{p.rating_count === 1 ? "" : "s"})</>
+                    : "No ratings yet"}
+                  {p.likes > 0 && <> · {p.likes} like{p.likes === 1 ? "" : "s"}</>}
+                </p>
+
+                <div className="mt-6">
+                  <p className="text-xs tracking-widest uppercase mb-2">{rating ? "Your rating" : "Rate this product"}</p>
+                  <Stars value={rating} onPick={pickRating} />
+                </div>
+
+                {!p.in_stock ? (
+                  <p className="mt-6 text-sm text-red-600">Out of stock</p>
+                ) : (
+                  <div className="flex items-center gap-3 mt-8">
+                    <div className="flex items-center border border-neutral-200 rounded-full bg-white">
+                      <button onClick={() => setQty((q) => Math.max(1, q - 1))} className="px-4 py-3 hover:text-rosewood">−</button>
+                      <span className="px-2 text-sm w-6 text-center">{qty}</span>
+                      <button onClick={() => setQty((q) => Math.min(20, q + 1))} className="px-4 py-3 hover:text-rosewood">+</button>
+                    </div>
+                    <Button onClick={addToBag} className="flex-1 rounded-full py-3.5">
+                      {added ? "Added ✓" : "Add to Bag"}
+                    </Button>
+                    <button
+                      onClick={toggleLike}
+                      aria-label="Like"
+                      className={`w-12 h-12 rounded-full border border-neutral-200 bg-white text-xl hover:bg-blush transition ${liked ? "text-rosewood" : ""}`}
+                    >
+                      {liked ? "♥" : "♡"}
+                    </button>
+                  </div>
+                )}
+                {error && <p className="text-sm text-red-600 mt-3">{error}</p>}
+                {p.purchased && <p className="text-xs text-neutral-500 mt-3">You have purchased this before.</p>}
+
+                {highlights.length > 0 && (
+                  <div className="mt-8">
+                    <h2 className="text-xs tracking-widest uppercase mb-3 font-sans">Highlights</h2>
+                    <div className="flex flex-wrap gap-2">
+                      {highlights.map((h) => (
+                        <span key={h} className="bg-blush/70 rounded-full px-3 py-1 text-xs">{h}</span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {ingredients.length > 0 && (
+                  <details className="mt-8 border-t border-neutral-200 pt-4">
+                    <summary className="text-xs tracking-widest uppercase cursor-pointer">Ingredients</summary>
+                    <p className="text-sm text-neutral-600 mt-3 leading-relaxed">{ingredients.join(", ")}</p>
+                  </details>
+                )}
+              </div>
+            </Reveal>
           </div>
-
-          {!p.in_stock ? (
-            <p className="mt-6 text-sm text-red-600">Out of stock</p>
-          ) : (
-            <div className="flex items-center gap-3 mt-8">
-              <div className="flex items-center border border-neutral-300">
-                <button onClick={() => setQty((q) => Math.max(1, q - 1))} className="px-3 py-3">−</button>
-                <span className="px-3 text-sm">{qty}</span>
-                <button onClick={() => setQty((q) => Math.min(20, q + 1))} className="px-3 py-3">+</button>
-              </div>
-              <button onClick={addToBag} className="flex-1 bg-black text-white py-3 text-sm tracking-widest uppercase">
-                {added ? "Added ✓" : "Add to Bag"}
-              </button>
-              <button onClick={toggleLike} aria-label="Like" className="w-12 h-12 border border-neutral-300 text-xl">
-                {liked ? "♥" : "♡"}
-              </button>
-            </div>
-          )}
-          {error && <p className="text-sm text-red-600 mt-3">{error}</p>}
-          {p.purchased && <p className="text-xs text-neutral-500 mt-3">You have purchased this before.</p>}
-
-          {highlights.length > 0 && (
-            <div className="mt-8">
-              <h2 className="text-xs tracking-widest uppercase mb-3">Highlights</h2>
-              <div className="flex flex-wrap gap-2">
-                {highlights.map((h) => (
-                  <span key={h} className="border border-neutral-300 rounded-full px-3 py-1 text-xs">{h}</span>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {ingredients.length > 0 && (
-            <details className="mt-8 border-t border-neutral-200 pt-4">
-              <summary className="text-xs tracking-widest uppercase cursor-pointer">Ingredients</summary>
-              <p className="text-sm text-neutral-600 mt-3 leading-relaxed">{ingredients.join(", ")}</p>
-            </details>
-          )}
         </div>
-      </div>
+      </PageBackground>
 
-      <Row title="Similar products" items={p.similar} />
-      <Row title="Customers also liked" items={p.also_liked} />
+      <Row tone="blush" title="Similar products" items={p.similar} />
+      <Row tone="white" title="Customers also liked" items={p.also_liked} />
     </div>
   );
 }

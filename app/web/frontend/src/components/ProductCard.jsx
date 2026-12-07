@@ -3,8 +3,23 @@ import { Link, useNavigate } from "react-router-dom";
 import { api, inr } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
+import ProductImage from "./ProductImage";
+import { Skeleton } from "./ui";
 
-export default function ProductCard({ p }) {
+export function ProductCardSkeleton() {
+  return (
+    <div className="bg-white rounded-2xl border border-neutral-100 overflow-hidden">
+      <Skeleton className="aspect-square rounded-none" />
+      <div className="p-4 space-y-2">
+        <Skeleton className="h-3 w-1/2 mx-auto" />
+        <Skeleton className="h-4 w-4/5 mx-auto" />
+        <Skeleton className="h-4 w-1/3 mx-auto" />
+      </div>
+    </div>
+  );
+}
+
+export default function ProductCard({ p, priority = false }) {
   const { refresh } = useCart();
   const [liked, setLiked] = useState(!!p.liked);
   const [added, setAdded] = useState(false);
@@ -15,11 +30,11 @@ export default function ProductCard({ p }) {
     e.preventDefault();
     if (!isAuthed) return nav("/login");
     const next = !liked;
-    setLiked(next);                       // instant UI update
+    setLiked(next);
     try {
       await (next ? api.like(p.product_id) : api.unlike(p.product_id));
     } catch {
-      setLiked(!next);                    // roll back on failure
+      setLiked(!next);
     }
   };
 
@@ -35,37 +50,49 @@ export default function ProductCard({ p }) {
   };
 
   return (
-    <Link to={`/product/${p.product_id}`} className="group block">
-      <div className="relative aspect-square bg-neutral-100 flex items-center justify-center">
-        <span className="font-serif text-5xl text-neutral-300">{(p.brand || "?")[0]}</span>
+    <Link
+      to={`/product/${p.product_id}`}
+      className="group block bg-white rounded-2xl border border-neutral-100 shadow-sm overflow-hidden
+                 hover:shadow-xl hover:-translate-y-1 transition duration-300"
+    >
+      <div className="relative">
+        <ProductImage product={p} priority={priority} />
         {p.is_new && (
-          <span className="absolute top-2 left-2 bg-black text-white text-[10px] tracking-widest uppercase px-2 py-1">New</span>
+          <span className="absolute top-3 left-3 bg-ink text-white text-[10px] tracking-widest uppercase px-2.5 py-1 rounded-full">
+            New
+          </span>
         )}
         <button
           onClick={toggleLike}
           aria-label="Like"
-          className="absolute top-2 right-2 w-8 h-8 rounded-full bg-white/90 flex items-center justify-center text-lg"
+          className={`absolute top-3 right-3 w-9 h-9 rounded-full bg-white/90 shadow flex items-center justify-center
+                      text-lg hover:scale-110 transition ${liked ? "text-rosewood" : ""}`}
         >
           {liked ? "♥" : "♡"}
         </button>
       </div>
 
-      <div className="pt-3 text-center">
+      <div className="px-4 pt-4 text-center">
         <p className="text-[11px] tracking-widest uppercase text-neutral-500">{p.brand}</p>
         <h3 className="text-sm mt-1 line-clamp-2 min-h-[2.5rem]">{p.name}</h3>
         {p.rating_count > 0 && (
-          <p className="text-xs text-neutral-500 mt-1">★ {p.rating_avg?.toFixed(1)} ({p.rating_count})</p>
+          <p className="text-xs text-neutral-500 mt-1">
+            <span className="text-gold">★</span> {p.rating_avg?.toFixed(1)} ({p.rating_count})
+          </p>
         )}
-        <p className="text-sm mt-1">{inr(p.price_inr)}</p>
+        <p className="text-sm font-medium mt-1">{inr(p.price_inr)}</p>
         {p.reason && <p className="text-[11px] text-neutral-400 mt-1 line-clamp-2">{p.reason}</p>}
       </div>
 
-      <button
-        onClick={addToBag}
-        className="mt-3 w-full border border-black py-2 text-xs tracking-widest uppercase hover:bg-black hover:text-white transition"
-      >
-        {added ? "Added ✓" : "Add to Bag"}
-      </button>
+      <div className="px-4 pb-4 pt-3">
+        <button
+          onClick={addToBag}
+          className="w-full rounded-full border border-ink py-2 text-xs tracking-widest uppercase
+                     hover:bg-ink hover:text-white transition active:scale-[.98]"
+        >
+          {added ? "Added ✓" : "Add to Bag"}
+        </button>
+      </div>
     </Link>
   );
 }

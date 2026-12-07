@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api, inr } from "../lib/api";
 import { useCart } from "../context/CartContext";
+import PageShell, { Thumb, Empty } from "../components/PageShell";
 
 export default function Cart() {
   const [cart, setCart] = useState({ items: [], total_inr: 0, item_count: 0 });
@@ -17,68 +18,46 @@ export default function Cart() {
     // eslint-disable-next-line
   }, []);
 
-  const run = async (fn) => {
-    try { apply(await fn()); } catch (e) { setError(e.message); }
-  };
-
-  if (loading) return <div className="max-w-4xl mx-auto px-4 py-16 text-sm text-neutral-400">Loading…</div>;
+  const run = async (fn) => { try { apply(await fn()); } catch (e) { setError(e.message); } };
 
   return (
-    <div className="max-w-5xl mx-auto px-4 py-10">
-      <h1 className="text-3xl">Your bag</h1>
-      {error && <p className="text-sm text-red-600 mt-4">{error}</p>}
-
-      {cart.items.length === 0 ? (
-        <p className="text-sm text-neutral-500 mt-6">
-          Your bag is empty. <Link to="/" className="underline">Continue shopping</Link>
-        </p>
-      ) : (
-        <div className="grid md:grid-cols-3 gap-10 mt-8">
-          <ul className="md:col-span-2 divide-y divide-neutral-200">
+    <PageShell title="Your bag" current={0}>
+      {error && <p className="text-sm text-red-600 mb-4">{error}</p>}
+      {loading ? <p className="text-sm text-ink/40">Loading…</p>
+        : cart.items.length === 0 ? <Empty text="Your bag is empty." to="/home" cta="Continue shopping" />
+        : (
+        <div className="grid md:grid-cols-3 gap-8">
+          <ul className="md:col-span-2 space-y-4">
             {cart.items.map((it) => (
-              <li key={it.product_id} className="flex gap-4 py-5">
-                <Link to={`/product/${it.product_id}`} className="w-24 h-24 bg-neutral-100 flex items-center justify-center shrink-0">
-                  <span className="font-serif text-3xl text-neutral-300">{(it.brand || "?")[0]}</span>
-                </Link>
-                <div className="flex-1">
-                  <p className="text-[11px] tracking-widest uppercase text-neutral-500">{it.brand}</p>
-                  <Link to={`/product/${it.product_id}`} className="text-sm">{it.name}</Link>
-                  <p className="text-sm mt-1">{inr(it.price_inr)}</p>
+              <li key={it.product_id} className="flex gap-4 p-4 bg-white/80 rounded-2xl border border-petal/60">
+                <Link to={`/product/${it.product_id}`}><Thumb item={it} /></Link>
+                <div className="flex-1 min-w-0">
+                  <p className="text-[11px] tracking-widest uppercase text-ink/50">{it.brand}</p>
+                  <Link to={`/product/${it.product_id}`} className="text-sm text-ink line-clamp-2">{it.name}</Link>
+                  <p className="text-sm text-ink/70 mt-1">{inr(it.price_inr)}</p>
                   <div className="flex items-center gap-4 mt-3">
-                    <div className="flex items-center border border-neutral-300 text-sm">
+                    <div className="flex items-center border border-petal rounded-full text-sm bg-white">
                       <button className="px-3 py-1" onClick={() => run(() => api.setQty(it.product_id, Math.max(1, it.quantity - 1)))}>−</button>
-                      <span className="px-3">{it.quantity}</span>
+                      <span className="px-2">{it.quantity}</span>
                       <button className="px-3 py-1" onClick={() => run(() => api.setQty(it.product_id, Math.min(20, it.quantity + 1)))}>+</button>
                     </div>
-                    <button className="text-xs underline text-neutral-500" onClick={() => run(() => api.removeFromCart(it.product_id))}>
-                      Remove
-                    </button>
+                    <button className="text-xs underline text-ink/50" onClick={() => run(() => api.removeFromCart(it.product_id))}>Remove</button>
                   </div>
                 </div>
-                <p className="text-sm">{inr((it.price_inr || 0) * it.quantity)}</p>
+                <p className="text-sm text-ink">{inr((it.price_inr || 0) * it.quantity)}</p>
               </li>
             ))}
           </ul>
 
-          <aside className="border border-neutral-200 p-6 h-fit">
-            <h2 className="text-xs tracking-widest uppercase">Order summary</h2>
-            <div className="flex justify-between text-sm mt-4">
-              <span>Items ({cart.item_count})</span>
-              <span>{inr(cart.total_inr)}</span>
-            </div>
-            <div className="flex justify-between text-base mt-4 pt-4 border-t border-neutral-200">
-              <span>Total</span>
-              <span>{inr(cart.total_inr)}</span>
-            </div>
-            <button
-              onClick={() => nav("/checkout")}
-              className="mt-6 w-full bg-black text-white py-3 text-sm tracking-widest uppercase"
-            >
-              Checkout
-            </button>
+          <aside className="bg-white/90 rounded-2xl border border-petal/60 p-6 h-fit md:sticky md:top-24">
+            <h2 className="text-xs tracking-widest uppercase text-ink/60">Order summary</h2>
+            <div className="flex justify-between text-sm mt-4"><span>Items ({cart.item_count})</span><span>{inr(cart.total_inr)}</span></div>
+            <div className="flex justify-between text-base mt-4 pt-4 border-t border-petal/60"><span>Total</span><span>{inr(cart.total_inr)}</span></div>
+            <button onClick={() => nav("/checkout")}
+              className="mt-6 w-full bg-rosewood text-white rounded-full py-3 text-xs tracking-widest uppercase">Checkout</button>
           </aside>
         </div>
       )}
-    </div>
+    </PageShell>
   );
 }

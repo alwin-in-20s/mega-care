@@ -1,8 +1,14 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
+import PageBackground from "../components/PageBackground";
+import Reveal from "../components/Reveal";
+import { Button } from "../components/ui";
 
-const TINTS = ["bg-rose-50", "bg-amber-50", "bg-emerald-50", "bg-sky-50", "bg-violet-50", "bg-stone-100"];
+const TINTS = [
+  "from-rose-50 to-white", "from-amber-50 to-white", "from-emerald-50 to-white",
+  "from-sky-50 to-white", "from-violet-50 to-white", "from-stone-100 to-white",
+];
 
 export default function Onboarding() {
   const [cats, setCats] = useState([]);
@@ -24,7 +30,7 @@ export default function Onboarding() {
     setBusy(true);
     try {
       await api.saveCategories([...picked]);
-      nav("/", { replace: true });
+      nav("/home", { replace: true });
     } catch (e) {
       setError(e.message);
       setBusy(false);
@@ -32,39 +38,56 @@ export default function Onboarding() {
   };
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-12">
-      <h1 className="text-3xl text-center">What are you looking for?</h1>
-      <p className="text-center text-neutral-500 mt-2 text-sm">Pick a few categories to personalise your home page.</p>
+    <PageBackground variant="glow" className="min-h-screen">
+      <div className="max-w-5xl mx-auto px-4 pt-10 pb-32">
+        <div className="text-center">
+          <Link to="/home" className="font-serif text-xl tracking-[0.25em]">MEGA CARE</Link>
+          <p className="mt-8 text-xs tracking-[0.3em] uppercase text-neutral-500">Step 1 of 1</p>
+          <h1 className="font-serif text-4xl md:text-5xl mt-3">What are you looking for?</h1>
+          <p className="mt-3 text-neutral-600">Pick a few categories to personalise your home page.</p>
+        </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-8">
-        {cats.map((c, i) => {
-          const on = picked.has(c.category);
-          return (
-            <button
-              key={c.category}
-              onClick={() => toggle(c.category)}
-              className={`aspect-square rounded-lg ${TINTS[i % TINTS.length]} flex flex-col items-center justify-center border-2 transition ${on ? "border-accent" : "border-transparent"}`}
-            >
-              <span className="font-serif text-4xl text-neutral-400">{c.category[0]}</span>
-              <span className="mt-2 text-xs tracking-widest uppercase px-2 text-center">{c.category}</span>
-              {on && <span className="mt-1 text-accent text-sm">✓ Selected</span>}
-            </button>
-          );
-        })}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-5 mt-12">
+          {cats.map((c, i) => {
+            const on = picked.has(c.category);
+            return (
+              <Reveal key={c.category} delay={Math.min(i, 11) * 60}>
+                <button
+                  onClick={() => toggle(c.category)}
+                  className={`relative w-full aspect-square rounded-2xl bg-gradient-to-br ${TINTS[i % TINTS.length]}
+                    flex flex-col items-center justify-center border-2 shadow-sm transition duration-300
+                    hover:-translate-y-1 hover:shadow-lg
+                    ${on ? "border-rosewood ring-4 ring-petal/30 -translate-y-1 shadow-lg" : "border-white"}`}
+                >
+                  <span
+                    className={`absolute top-3 right-3 w-6 h-6 rounded-full bg-rosewood text-white text-xs
+                      flex items-center justify-center transition duration-300
+                      ${on ? "scale-100 opacity-100" : "scale-50 opacity-0"}`}
+                  >
+                    ✓
+                  </span>
+                  <span className="font-serif text-5xl text-neutral-300">{c.category[0]}</span>
+                  <span className="mt-3 text-xs tracking-widest uppercase px-3 text-center">{c.category}</span>
+                </button>
+              </Reveal>
+            );
+          })}
+        </div>
+
+        {error && <p className="text-sm text-red-600 text-center mt-6">{error}</p>}
       </div>
 
-      {error && <p className="text-sm text-red-600 text-center mt-4">{error}</p>}
-
-      <div className="flex flex-col items-center gap-3 mt-10">
-        <button
-          onClick={save}
-          disabled={!picked.size || busy}
-          className="bg-black text-white px-10 py-3 text-sm tracking-widest uppercase disabled:opacity-40"
-        >
-          {busy ? "Saving…" : `Continue (${picked.size})`}
-        </button>
-        <button onClick={() => nav("/")} className="text-xs underline text-neutral-500">Skip for now</button>
+      {/* fixed action bar */}
+      <div className="fixed bottom-0 inset-x-0 z-20 bg-white/90 backdrop-blur border-t border-neutral-200 px-4 py-4">
+        <div className="max-w-5xl mx-auto flex items-center justify-between gap-4">
+          <button onClick={() => nav("/home")} className="text-xs underline text-neutral-500">
+            Skip for now
+          </button>
+          <Button onClick={save} disabled={!picked.size || busy} className="rounded-full px-10">
+            {busy ? "Saving…" : `Continue (${picked.size})`}
+          </Button>
+        </div>
       </div>
-    </div>
+    </PageBackground>
   );
 }

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, inr } from "../lib/api";
 import { useCart } from "../context/CartContext";
+import PageShell, { Thumb, Empty } from "../components/PageShell";
 
 const STATES = [
   "Andhra Pradesh","Arunachal Pradesh","Assam","Bihar","Chhattisgarh","Goa","Gujarat","Haryana",
@@ -28,14 +29,15 @@ function validate(a) {
 function Field({ label, error, children }) {
   return (
     <label className="block text-sm">
-      <span className="text-xs tracking-widest uppercase text-neutral-500">{label}</span>
+      <span className="text-xs tracking-widest uppercase text-ink/60">{label}</span>
       {children}
       {error && <span className="block text-xs text-red-600 mt-1">{error}</span>}
     </label>
   );
 }
 
-const input = "mt-1 w-full border border-neutral-300 rounded px-3 py-3 text-sm focus:outline-none focus:border-black";
+const input = "mt-1 w-full border border-petal rounded-xl bg-white px-3 py-3 text-sm focus:outline-none focus:border-rosewood";
+const card = "bg-white/90 rounded-2xl border border-petal/60 p-6";
 
 export default function Checkout() {
   const [cart, setCart] = useState(null);
@@ -60,72 +62,59 @@ export default function Checkout() {
 
   const place = async () => {
     setBusy(true); setError("");
-    try {
-      const res = await api.checkout();
-      setOrder(res);
-      setStep("done");
-      refresh();
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setBusy(false);
-    }
+    try { setOrder(await api.checkout()); setStep("done"); refresh(); }
+    catch (e) { setError(e.message); }
+    finally { setBusy(false); }
   };
 
-  if (!cart) return <div className="max-w-4xl mx-auto px-4 py-16 text-sm text-neutral-400">{error || "Loading…"}</div>;
+  if (!cart) {
+    return <PageShell title="Checkout"><p className="text-sm text-ink/40">{error || "Loading…"}</p></PageShell>;
+  }
 
   if (step === "done") {
+    const id = order?.order_id ?? order?.id;
     return (
-      <div className="max-w-xl mx-auto px-4 py-16 text-center">
-        <h1 className="text-3xl">Thank you for your order</h1>
-        {(order?.order_id ?? order?.id) && (
-          <p className="text-sm text-neutral-500 mt-3">Order #{order.order_id ?? order.id}</p>
-        )}
-        <p className="text-sm text-neutral-500 mt-2">This is a simulated checkout, so no payment was taken.</p>
-        <div className="mt-8 flex justify-center gap-4">
-          <Link to="/orders" className="bg-black text-white px-8 py-3 text-sm tracking-widest uppercase">My orders</Link>
-          <Link to="/" className="border border-black px-8 py-3 text-sm tracking-widest uppercase">Keep shopping</Link>
+      <PageShell title="Thank you for your order" current={3} max="max-w-2xl">
+        <div className={`${card} text-center`}>
+          {id && <p className="text-sm text-ink/60">Order #{id}</p>}
+          <p className="text-sm text-ink/60 mt-2">This is a simulated checkout, so no payment was taken.</p>
+          <div className="mt-8 flex justify-center gap-3 flex-wrap">
+            <Link to="/orders" className="bg-rosewood text-white rounded-full px-8 py-3 text-xs tracking-widest uppercase">My orders</Link>
+            <Link to="/home" className="border border-rosewood text-rosewood rounded-full px-8 py-3 text-xs tracking-widest uppercase">Keep shopping</Link>
+          </div>
         </div>
-      </div>
+      </PageShell>
     );
   }
 
   if (cart.items.length === 0) {
-    return (
-      <div className="max-w-xl mx-auto px-4 py-16 text-center text-sm text-neutral-500">
-        Your bag is empty. <Link to="/" className="underline">Continue shopping</Link>
-      </div>
-    );
+    return <PageShell title="Checkout"><Empty text="Your bag is empty." to="/home" cta="Continue shopping" /></PageShell>;
   }
 
-  const Summary = (
-    <aside className="border border-neutral-200 p-6 h-fit">
-      <h2 className="text-xs tracking-widest uppercase">Order summary</h2>
+  const summary = (
+    <aside className={`${card} h-fit md:sticky md:top-24`}>
+      <h2 className="text-xs tracking-widest uppercase text-ink/60">Order summary</h2>
       <ul className="mt-4 space-y-3 text-sm">
         {cart.items.map((it) => (
-          <li key={it.product_id} className="flex justify-between gap-4">
-            <span>{it.name} × {it.quantity}</span>
+          <li key={it.product_id} className="flex items-center gap-3">
+            <Thumb item={it} size="w-12 h-12" />
+            <span className="flex-1 min-w-0 truncate">{it.name} × {it.quantity}</span>
             <span>{inr((it.price_inr || 0) * it.quantity)}</span>
           </li>
         ))}
       </ul>
-      <div className="flex justify-between text-base mt-4 pt-4 border-t border-neutral-200">
+      <div className="flex justify-between text-base mt-4 pt-4 border-t border-petal/60">
         <span>Total</span><span>{inr(cart.total_inr)}</span>
       </div>
     </aside>
   );
 
   return (
-    <div className="max-w-5xl mx-auto px-4 py-10">
-      <h1 className="text-3xl">Checkout</h1>
-      <p className="text-xs tracking-widest uppercase text-neutral-500 mt-2">
-        {step === "address" ? "1. Delivery address" : "2. Review your order"}
-      </p>
-
-      <div className="grid md:grid-cols-3 gap-10 mt-8">
+    <PageShell title="Checkout" current={step === "address" ? 1 : 2}>
+      <div className="grid md:grid-cols-3 gap-8">
         <div className="md:col-span-2">
           {step === "address" ? (
-            <form onSubmit={toReview} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <form onSubmit={toReview} className={`${card} grid grid-cols-1 sm:grid-cols-2 gap-4`}>
               <div className="sm:col-span-2"><Field label="Full name" error={errors.name}>
                 <input className={input} value={addr.name} onChange={set("name")} autoComplete="name" /></Field></div>
               <Field label="Mobile number" error={errors.phone}>
@@ -145,15 +134,15 @@ export default function Checkout() {
                   <option value="">Select state</option>
                   {STATES.map((s) => <option key={s} value={s}>{s}</option>)}
                 </select></Field>
-              <button className="sm:col-span-2 bg-black text-white py-3 text-sm tracking-widest uppercase">
+              <button className="sm:col-span-2 bg-rosewood text-white rounded-full py-3 text-xs tracking-widest uppercase">
                 Continue to review
               </button>
             </form>
           ) : (
-            <div className="space-y-8">
-              <section className="border border-neutral-200 p-6">
+            <div className="space-y-6">
+              <section className={card}>
                 <div className="flex justify-between items-start">
-                  <h2 className="text-xs tracking-widest uppercase">Deliver to</h2>
+                  <h2 className="text-xs tracking-widest uppercase text-ink/60">Deliver to</h2>
                   <button onClick={() => setStep("address")} className="text-xs underline">Edit</button>
                 </div>
                 <p className="text-sm mt-3 leading-relaxed">
@@ -162,23 +151,23 @@ export default function Checkout() {
                   {addr.city}, {addr.state} {addr.pincode}
                 </p>
               </section>
-              <section className="border border-neutral-200 p-6">
-                <h2 className="text-xs tracking-widest uppercase">Payment</h2>
-                <p className="text-sm text-neutral-500 mt-3">Simulated checkout: no payment is taken.</p>
+              <section className={card}>
+                <h2 className="text-xs tracking-widest uppercase text-ink/60">Payment</h2>
+                <p className="text-sm text-ink/60 mt-3">Simulated checkout: no payment is taken.</p>
               </section>
               {error && <p className="text-sm text-red-600">{error}</p>}
               <button
                 onClick={place}
                 disabled={busy}
-                className="w-full bg-black text-white py-3 text-sm tracking-widest uppercase disabled:opacity-60"
+                className="w-full bg-rosewood text-white rounded-full py-3 text-xs tracking-widest uppercase disabled:opacity-60"
               >
                 {busy ? "Placing order…" : `Place order · ${inr(cart.total_inr)}`}
               </button>
             </div>
           )}
         </div>
-        {Summary}
+        {summary}
       </div>
-    </div>
+    </PageShell>
   );
 }

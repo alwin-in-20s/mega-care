@@ -1,28 +1,41 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
-import ProductCard from "../components/ProductCard";
+import ProductCard, { ProductCardSkeleton } from "../components/ProductCard";
+import PageBackground from "../components/PageBackground";
+import Parallax from "../components/Parallax";
+import Reveal from "../components/Reveal";
+import { Section, EmptyState } from "../components/ui";
 
-function Row({ title, subtitle, items, loading, empty, right }) {
+function Row({ tone, title, subtitle, items, loading, empty, right, priority = false }) {
   return (
-    <section className="max-w-7xl mx-auto px-4 py-10">
-      <div className="flex items-end justify-between mb-6">
-        <div>
-          <h2 className="text-2xl">{title}</h2>
-          {subtitle && <p className="text-sm text-neutral-500 mt-1">{subtitle}</p>}
+    <Section tone={tone}>
+      <Reveal>
+        <div className="flex items-end justify-between gap-4 flex-wrap mb-8">
+          <div>
+            <h2 className="font-serif text-3xl">{title}</h2>
+            {subtitle && <p className="mt-1 text-neutral-500">{subtitle}</p>}
+          </div>
+          {right}
         </div>
-        {right}
-      </div>
+      </Reveal>
+
       {loading ? (
-        <p className="text-sm text-neutral-400">Loading…</p>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6">
+          {Array.from({ length: 4 }).map((_, i) => <ProductCardSkeleton key={i} />)}
+        </div>
       ) : items.length === 0 ? (
-        <p className="text-sm text-neutral-500">{empty}</p>
+        <EmptyState title="Nothing here yet" text={empty} />
       ) : (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-x-4 gap-y-8">
-          {items.map((p) => <ProductCard key={p.product_id} p={p} />)}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6">
+          {items.map((p, i) => (
+            <Reveal key={p.product_id} delay={(i % 4) * 80}>
+              <ProductCard p={p} priority={priority && i < 4} />
+            </Reveal>
+          ))}
         </div>
       )}
-    </section>
+    </Section>
   );
 }
 
@@ -59,52 +72,75 @@ export default function Home() {
 
   return (
     <div>
-      {/* hero: plain text, search, category chips */}
-      <section className="max-w-3xl mx-auto px-4 py-14 text-center">
-        <h1 className="text-4xl md:text-5xl">Skincare, chosen for you</h1>
-        <p className="text-neutral-500 mt-3">Search by product, brand or need, e.g. “serum under ₹2000”.</p>
-        <form onSubmit={submit} className="mt-6">
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="What are you looking for?"
-            className="w-full border border-neutral-300 rounded-full px-5 py-3 text-sm focus:outline-none focus:border-black"
-          />
-        </form>
-        <div className="flex flex-wrap justify-center gap-2 mt-5">
-          {cats.map((c) => (
-            <Link
-              key={c.category}
-              to={`/search?category=${encodeURIComponent(c.category)}`}
-              className="border border-neutral-300 rounded-full px-4 py-1.5 text-xs tracking-widest uppercase hover:border-black"
-            >
-              {c.category}
-            </Link>
-          ))}
-        </div>
-      </section>
+      {/* hero */}
+      <PageBackground variant="glow">
+        <section className="max-w-3xl mx-auto px-4 py-16 md:py-20 text-center relative">
+          <Parallax speed={0.1} className="absolute right-4 top-6 hidden md:block pointer-events-none">
+            <div className="w-24 h-24 rounded-full border border-rosewood/30 animate-float" />
+          </Parallax>
+
+          <Reveal>
+            <p className="text-xs tracking-[0.3em] uppercase text-neutral-500 mb-4">Personalised skincare</p>
+            <h1 className="font-serif text-4xl md:text-6xl leading-tight">Skincare, chosen for you</h1>
+            <p className="text-neutral-600 mt-4">
+              Search by product, brand or need, e.g. “serum under ₹2000”.
+            </p>
+          </Reveal>
+
+          <Reveal delay={150}>
+            <form onSubmit={submit} className="mt-8">
+              <input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="What are you looking for?"
+                className="w-full bg-white/90 backdrop-blur border border-neutral-200 rounded-full px-6 py-4 text-sm
+                           shadow-md placeholder:text-neutral-400 focus:outline-none focus:border-rosewood
+                           focus:ring-4 focus:ring-petal/30 transition"
+              />
+            </form>
+          </Reveal>
+
+          <Reveal delay={300}>
+            <div className="flex flex-wrap justify-center gap-2 mt-6">
+              {cats.map((c) => (
+                <Link
+                  key={c.category}
+                  to={`/search?category=${encodeURIComponent(c.category)}`}
+                  className="bg-white/80 border border-neutral-200 rounded-full px-4 py-1.5 text-xs tracking-widest uppercase
+                             hover:bg-ink hover:text-white hover:border-ink transition"
+                >
+                  {c.category}
+                </Link>
+              ))}
+            </div>
+          </Reveal>
+        </section>
+      </PageBackground>
 
       <Row
+        tone="blush"
         title={recTitle}
         subtitle={recSub}
         items={rec.items}
         loading={recLoading}
         empty="Nothing to show yet."
+        priority
       />
 
       <Row
+        tone="white"
         title="Top choices"
         subtitle="Ranked by real Mega Care shoppers"
         items={top}
         loading={topLoading}
         empty="No community picks yet. Like, rate or buy products to build this list."
         right={
-          <div className="flex text-xs tracking-widest uppercase border border-neutral-300 rounded-full overflow-hidden">
+          <div className="flex text-xs tracking-widest uppercase bg-white border border-neutral-200 rounded-full overflow-hidden shadow-sm">
             {[["engagement", "Most liked"], ["rated", "Top rated"]].map(([v, label]) => (
               <button
                 key={v}
                 onClick={() => setSort(v)}
-                className={`px-4 py-2 ${sort === v ? "bg-black text-white" : "bg-white"}`}
+                className={`px-5 py-2.5 transition ${sort === v ? "bg-ink text-white" : "hover:bg-blush"}`}
               >
                 {label}
               </button>

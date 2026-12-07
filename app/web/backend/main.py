@@ -43,11 +43,16 @@ if _missing:
 for _c in EXTRA_COLS[1:]:
     df[_c] = df[_c].fillna(False).astype(bool)
 
+# product images (display only; run migration 009 and db/load_images.py first)
+if "image_url" not in df.columns:
+    _img = pd.read_sql("SELECT product_id, image_url FROM products", engine)
+    df = df.merge(_img, on="product_id", how="left")
+
 df_idx = df.set_index("product_id")
 NAMES = df_idx["name"]
 OUT_OF_STOCK = set(df.loc[df["is_out_of_stock"], "product_id"])
 IN_STOCK = set(df["product_id"]) - OUT_OF_STOCK
-BY_CATEGORY = {c: set(g["product_id"]) for c, g in df.groupby("subcategory")}   # <- only this line changed
+BY_CATEGORY = {c: set(g["product_id"]) for c, g in df.groupby("subcategory")}
 
 # ---------------- semantic search embeddings (None until built) ----------------
 EMB = load_embeddings(df)
@@ -157,6 +162,7 @@ def serialize(pids, uid=None, reasons=None, detail=False):
             "price_usd": _py(r["price_usd"]),
             "price_inr": round(float(r["price_usd"]) * INR_PER_USD) if pd.notna(r["price_usd"]) else None,
             "size": _py(r["size"]),
+            "image_url": _py(r["image_url"]),
             "is_new": bool(r["is_new"]), "is_limited_edition": bool(r["is_limited_edition"]),
             "is_sephora_exclusive": bool(r["is_sephora_exclusive"]), "is_online_only": bool(r["is_online_only"]),
             "in_stock": pid not in OUT_OF_STOCK,
