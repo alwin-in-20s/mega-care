@@ -27,7 +27,7 @@ SEARCH_QUERIES = [
     ("gentle for sensitive skin", "vague", ["highlights", "name"], ["sensitive", "gentle"]),
 ]
 NONSENSE = ["asdfgh", "pizza recipe", "car insurance", "football scores"]
-PARSE_SAMPLES = ["serum under $30", "the ordinary niacinamide", "moisturizer between $20 and $40",
+PARSE_SAMPLES = ["serum under ₹2500", "the ordinary niacinamide", "moisturizer between ₹1500 and ₹3500",
                  "30 ml cleanser", "fresh glowing skin", "retinol serum by paula's choice"]
 
 

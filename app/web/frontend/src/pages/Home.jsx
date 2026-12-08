@@ -92,6 +92,7 @@ export default function Home() {
               <input
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
+                maxLength={100}
                 placeholder="What are you looking for?"
                 className="w-full bg-white/90 backdrop-blur border border-neutral-200 rounded-full px-6 py-4 text-sm
                            shadow-md placeholder:text-neutral-400 focus:outline-none focus:border-rosewood

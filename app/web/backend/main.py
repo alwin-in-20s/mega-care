@@ -1,5 +1,6 @@
 import os
 import random
+import re
 import sys
 import threading
 from datetime import datetime, timedelta, timezone
@@ -13,7 +14,7 @@ from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import text
 
 from src import auth, config, hybrid, interactions, orders   # config.py should load .env
@@ -108,9 +109,26 @@ def current_user(user=Depends(optional_user)):
     return user
 
 
-class Credentials(BaseModel):
-    username: str
-    password: str
+# ---------------- request models (input constraints) ----------------
+EMAIL_RE = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+
+
+class RegisterIn(BaseModel):
+    username: str = Field(min_length=3, max_length=20, pattern=r"^[A-Za-z0-9_.]+$")
+    email: str = Field(min_length=5, max_length=100, pattern=EMAIL_RE)
+    password: str = Field(min_length=8, max_length=64)
+
+    @field_validator("password")
+    @classmethod
+    def password_rules(cls, v):
+        if not (re.search(r"[A-Za-z]", v) and re.search(r"\d", v)):
+            raise ValueError("needs at least one letter and one number")
+        return v
+
+
+class LoginIn(BaseModel):
+    identifier: str = Field(min_length=3, max_length=100)   # username or email
+    password: str = Field(min_length=1, max_length=64)
 
 
 class RatingIn(BaseModel):
@@ -118,7 +136,7 @@ class RatingIn(BaseModel):
 
 
 class CartIn(BaseModel):
-    product_id: str
+    product_id: str = Field(min_length=1, max_length=20)
     quantity: int = Field(1, ge=1, le=20)
 
 
@@ -127,7 +145,7 @@ class CartQty(BaseModel):
 
 
 class CategoriesIn(BaseModel):
-    categories: list[str]
+    categories: list[str] = Field(max_length=30)
 
 
 # ---------------- serialization ----------------
@@ -182,7 +200,7 @@ def _content_fn(seeds, k):
 
 
 def _seeds(uid):
-    """Products the user reacted to positively (likes, purchases, ratings 3-5)."""
+    """Products the user reacted to positively (likes, purchases, ratings 3-5, views)."""
     m = get_model()
     return list(set(interactions.liked_product_ids(uid)) | (m.seen(uid) - m.disliked.get(uid, set())))
 
@@ -200,9 +218,9 @@ def health():
 
 
 @app.post("/api/auth/register")
-def register(body: Credentials):
+def register(body: RegisterIn):
     try:
-        uid = auth.register(body.username, body.password)
+        uid = auth.register(body.username, body.email, body.password)
     except ValueError as e:
         raise HTTPException(400, str(e))
     name = body.username.strip().lower()
@@ -210,11 +228,11 @@ def register(body: Credentials):
 
 
 @app.post("/api/auth/login")
-def login(body: Credentials):
-    uid = auth.login(body.username, body.password)
-    if uid is None:
-        raise HTTPException(401, "Invalid username or password")
-    name = body.username.strip().lower()
+def login(body: LoginIn):
+    res = auth.login(body.identifier, body.password)
+    if res is None:
+        raise HTTPException(401, "Invalid username/email or password")
+    uid, name = res
     return {"token": make_token(uid, name), "user": {"user_id": uid, "username": name}}
 
 
@@ -293,17 +311,23 @@ def top(sort: str = "engagement", category: str = "All", limit: int = 12, user=D
     if sort not in ("engagement", "rated"):
         raise HTTPException(400, "sort must be 'engagement' or 'rated'")
     allowed = IN_STOCK if category == "All" else IN_STOCK & BY_CATEGORY.get(category, set())
-    pids = [p for p, _ in get_model().top_products(max(1, min(limit, 30)), sort, allowed)]
+    n = max(1, min(limit, 30))
+    m = get_model()
+    # prefer products backed by 2+ distinct users, so one heavy user can't fill the list
+    ranked = m.top_products(n, sort, allowed, min_users=2) or m.top_products(n, sort, allowed)
+    pids = [p for p, _ in ranked]
     return serialize(pids, user["uid"] if user else None)
 
 
 @app.get("/api/products/search")
 def product_search(q: str = "", category: str = "All", limit: int = 60, user=Depends(optional_user)):
+    q = q.strip()[:100]
+    category = category.strip()[:60]
     limit = max(1, min(limit, 100))
     uid = user["uid"] if user else None
     allowed = IN_STOCK if category == "All" else IN_STOCK & BY_CATEGORY.get(category, set())
 
-    if not q.strip():  # category browsing, no text query
+    if not q:  # category browsing, no text query
         ids = sorted(allowed, key=lambda p: str(NAMES.get(p, "")))[:limit]
         return {"items": serialize(ids, uid), "applied": {}}
 
@@ -334,7 +358,14 @@ def product_detail(pid: str, user=Depends(optional_user)):
     return item
 
 
-# ---------------- routes: likes and ratings ----------------
+# ---------------- routes: views, likes and ratings ----------------
+@app.post("/api/views/{pid}")
+def log_view(pid: str, user=Depends(current_user)):
+    _exists(pid)
+    interactions.add(user["uid"], pid, "view")   # UNIQUE(user, product, type): one row per product
+    return {"ok": True}
+
+
 @app.get("/api/me/likes")
 def my_likes(user=Depends(current_user)):
     return serialize(interactions.liked_product_ids(user["uid"]), user["uid"])
@@ -397,6 +428,7 @@ def get_cart(user=Depends(current_user)):
 def add_to_cart(body: CartIn, user=Depends(current_user)):
     _exists(body.product_id)
     _cart_call(orders.cart_add, user["uid"], body.product_id, body.quantity)
+    interactions.add(user["uid"], body.product_id, "view")   # adding to bag counts as interest
     return _cart_payload(user["uid"])
 
 

@@ -7,6 +7,7 @@ import { Button } from "../components/ui";
 
 export default function Register() {
   const [username, setU] = useState("");
+  const [email, setE] = useState("");
   const [password, setP] = useState("");
   const [confirm, setC] = useState("");
   const [error, setError] = useState("");
@@ -17,12 +18,17 @@ export default function Register() {
   const submit = async (e) => {
     e.preventDefault();
     setError("");
-    if (password.length < 6) return setError("Password must be at least 6 characters.");
+    const u = username.trim();
+    const em = email.trim();
+    if (!/^[A-Za-z0-9_.]{3,20}$/.test(u)) return setError("Username: 3-20 letters, numbers, _ or .");
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return setError("Enter a valid email address.");
+    if (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password))
+      return setError("Password: 8+ characters with at least one letter and one number.");
     if (password !== confirm) return setError("Passwords do not match.");
     setBusy(true);
     try {
-      await api.register(username, password);
-      await login(username, password);
+      await api.register(u, em, password);
+      await login(u, password);
       nav("/onboarding", { replace: true });
     } catch (err) {
       setError(err.message);
@@ -38,12 +44,14 @@ export default function Register() {
       footer={<>Already have an account? <Link to="/login" className="underline text-rosewood">Sign in</Link></>}
     >
       <form onSubmit={submit} className="space-y-4">
-        <input className={FIELD} placeholder="Username" value={username}
-               onChange={(e) => setU(e.target.value)} required />
-        <input type="password" className={FIELD} placeholder="Password (6+ characters)" value={password}
-               onChange={(e) => setP(e.target.value)} required />
+        <input className={FIELD} placeholder="Username" value={username} onChange={(e) => setU(e.target.value)}
+               required minLength={3} maxLength={20} autoComplete="username" />
+        <input type="email" className={FIELD} placeholder="Email" value={email} onChange={(e) => setE(e.target.value)}
+               required maxLength={100} autoComplete="email" />
+        <input type="password" className={FIELD} placeholder="Password (8+ characters, letter and number)" value={password}
+               onChange={(e) => setP(e.target.value)} required minLength={8} maxLength={64} autoComplete="new-password" />
         <input type="password" className={FIELD} placeholder="Confirm password" value={confirm}
-               onChange={(e) => setC(e.target.value)} required />
+               onChange={(e) => setC(e.target.value)} required maxLength={64} autoComplete="new-password" />
         {error && <p className="text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">{error}</p>}
         <Button disabled={busy} className="w-full rounded-xl">{busy ? "Creating…" : "Create account"}</Button>
       </form>

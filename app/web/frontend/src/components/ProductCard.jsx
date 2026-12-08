@@ -20,11 +20,12 @@ export function ProductCardSkeleton() {
 }
 
 export default function ProductCard({ p, priority = false }) {
-  const { refresh } = useCart();
+  const { qty, apply } = useCart();
   const [liked, setLiked] = useState(!!p.liked);
   const [added, setAdded] = useState(false);
   const { isAuthed } = useAuth();
   const nav = useNavigate();
+  const inBag = qty[p.product_id] || 0;
 
   const toggleLike = async (e) => {
     e.preventDefault();
@@ -42,8 +43,7 @@ export default function ProductCard({ p, priority = false }) {
     e.preventDefault();
     if (!isAuthed) return nav("/login");
     try {
-      await api.addToCart(p.product_id, 1);
-      refresh();
+      apply(await api.addToCart(p.product_id, 1));   // backend returns the updated cart
       setAdded(true);
       setTimeout(() => setAdded(false), 1500);
     } catch { /* ignore for now */ }
@@ -52,7 +52,7 @@ export default function ProductCard({ p, priority = false }) {
   return (
     <Link
       to={`/product/${p.product_id}`}
-      className="group block bg-white rounded-2xl border border-neutral-100 shadow-sm overflow-hidden
+      className="group flex flex-col h-full bg-white rounded-2xl border border-neutral-100 shadow-sm overflow-hidden
                  hover:shadow-xl hover:-translate-y-1 transition duration-300"
     >
       <div className="relative">
@@ -60,6 +60,11 @@ export default function ProductCard({ p, priority = false }) {
         {p.is_new && (
           <span className="absolute top-3 left-3 bg-ink text-white text-[10px] tracking-widest uppercase px-2.5 py-1 rounded-full">
             New
+          </span>
+        )}
+        {inBag > 0 && (
+          <span className="absolute bottom-3 left-3 bg-ink text-white text-[10px] tracking-widest uppercase px-2.5 py-1 rounded-full">
+            {inBag} in bag
           </span>
         )}
         <button
@@ -72,16 +77,14 @@ export default function ProductCard({ p, priority = false }) {
         </button>
       </div>
 
-      <div className="px-4 pt-4 text-center">
-        <p className="text-[11px] tracking-widest uppercase text-neutral-500">{p.brand}</p>
+      <div className="px-4 pt-4 text-center flex-1">
+        <p className="text-[11px] tracking-widest uppercase text-neutral-500 truncate">{p.brand}</p>
         <h3 className="text-sm mt-1 line-clamp-2 min-h-[2.5rem]">{p.name}</h3>
-        {p.rating_count > 0 && (
-          <p className="text-xs text-neutral-500 mt-1">
-            <span className="text-gold">★</span> {p.rating_avg?.toFixed(1)} ({p.rating_count})
-          </p>
-        )}
+        <p className="text-xs text-neutral-500 mt-1 min-h-[1rem]">
+          {p.rating_count > 0 && <><span className="text-gold">★</span> {p.rating_avg?.toFixed(1)} ({p.rating_count})</>}
+        </p>
         <p className="text-sm font-medium mt-1">{inr(p.price_inr)}</p>
-        {p.reason && <p className="text-[11px] text-neutral-400 mt-1 line-clamp-2">{p.reason}</p>}
+        <p className="text-[11px] text-neutral-400 mt-1 line-clamp-2 min-h-[1.75rem]">{p.reason}</p>
       </div>
 
       <div className="px-4 pb-4 pt-3">

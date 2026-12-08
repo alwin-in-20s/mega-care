@@ -6,8 +6,8 @@ content_fn(seed_product_ids, k) -> list of product_ids, best first.
 """
 RRF_K = 60            # rank-fusion constant (standard value)
 ALPHA_MAX = 0.7       # collaborative weight cap; content always keeps at least 30%
-USER_FULL = 10        # user interactions needed for full collaborative trust
-COMMUNITY_FULL = 20   # users with activity needed for full collaborative trust
+USER_FULL = 5         # user interactions needed for full collaborative trust (was 10)
+COMMUNITY_FULL = 10   # users with activity needed for full collaborative trust (was 20)
 
 
 def alpha(model, user_id) -> float:
@@ -25,7 +25,7 @@ def recommend(model, user_id, liked_list, content_fn, n=12, exclude=None):
     a = alpha(model, user_id)
     skip = set(exclude or []) | set(liked_list) | model.seen(user_id)
 
-    # Products the user reacted to positively (likes, purchases, ratings 3-5)
+    # Products the user reacted to positively (likes, purchases, ratings 3-5, views)
     seeds = set(liked_list) | (model.seen(user_id) - model.disliked.get(user_id, set()))
 
     cf = [(p, b) for p, _s, b in model.recommend(user_id, n * 3, exclude=skip, explain=True)]

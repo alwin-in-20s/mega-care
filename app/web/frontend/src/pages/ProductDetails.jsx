@@ -66,10 +66,11 @@ export default function ProductDetails() {
   useEffect(() => {
     setP(null); setError(""); setQty(1);
     window.scrollTo(0, 0);
+    if (isAuthed) api.view(id).catch(() => {});
     api.product(id)
       .then((d) => { setP(d); setLiked(!!d.liked); setRating(d.user_rating ?? null); })
       .catch((e) => setError(e.message));
-  }, [id]);
+  }, [id, isAuthed]);
 
   const needLogin = () => { nav("/login"); return false; };
 
@@ -89,7 +90,7 @@ export default function ProductDetails() {
   };
 
   const addToBag = async () => {
-    if (!isAuthed) return needLogin();
+    if (!isAuthed) return needLogin();  
     try {
       await api.addToCart(id, qty);
       refresh();

@@ -15,14 +15,18 @@ async function request(path, { method = "GET", body } = {}) {
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || `Request failed (${res.status})`);
+    const d = err.detail;
+    const msg = Array.isArray(d)
+      ? d.map((x) => `${x.loc?.[x.loc.length - 1] ?? ""}: ${String(x.msg).replace(/^Value error, /, "")}`).join(". ")
+      : d;
+    throw new Error(msg || `Request failed (${res.status})`);
   }
   return res.status === 204 ? null : res.json();
 }
 
 export const api = {
-  login: (username, password) => request("/auth/login", { method: "POST", body: { username, password } }),
-  register: (username, password) => request("/auth/register", { method: "POST", body: { username, password } }),
+  login: (identifier, password) => request("/auth/login", { method: "POST", body: { identifier, password } }),
+  register: (username, email, password) => request("/auth/register", { method: "POST", body: { username, email, password } }),
   me: () => request("/me"),
   categories: () => request("/categories"),
   myCategories: () => request("/me/categories"),
@@ -32,6 +36,7 @@ export const api = {
     request(`/products/top?sort=${sort}&category=${encodeURIComponent(category)}`),
   search: (qs) => request(`/products/search?${qs}`),
   product: (id) => request(`/products/${id}`),
+  view: (id) => request(`/views/${id}`, { method: "POST" }),
   myLikes: () => request("/me/likes"),
   like: (id) => request(`/likes/${id}`, { method: "POST" }),
   unlike: (id) => request(`/likes/${id}`, { method: "DELETE" }),

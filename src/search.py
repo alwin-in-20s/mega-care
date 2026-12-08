@@ -1,17 +1,19 @@
+import os
 import re
 import numpy as np
 import pandas as pd
 from src.embeddings import DEFAULT_MODEL, embed_query
 
-PRICE_COL = "price_usd"          # step 3 (rupees): switch to "price_inr"
+PRICE_COL = "price_usd"                      # DB column; query prices are in rupees and converted below
+INR_PER_USD = float(os.getenv("INR_PER_USD", "88"))
 
 SYNONYMS = {"moisturiser": "moisturizer", "moisturising": "moisturizing",
             "hydrating": "hydrat", "sunblock": "sunscreen", "spf": "sun"}
 
 # brands that are also everyday words: they count as a brand filter only with a by/from/brand cue
 # (or when the query is just the brand). Add more from sorted(df["brand"].unique()).
-AMBIGUOUS_BRANDS = {"origins", "wishful", "verb", "merit", "prima",
-                    "habit", "topicals", "hourglass", "lawless"}
+AMBIGUOUS_BRANDS = {"origins", "wishful", "verb", "merit", "prima", "habit",
+                    "topicals", "hourglass", "lawless", "fresh"}
 
 _GENERIC_TAIL = re.compile(r"\s+(?:since \d{4}|skincare|skin care|beauty|cosmetics|collection)$")
 
@@ -46,21 +48,22 @@ def search(df: pd.DataFrame, query: str, n: int = 20) -> pd.DataFrame:
 # ---------- tuning knobs (set from src/evaluation.py results) ----------
 RRF_K = 60
 W_NAME, W_FIELD, W_SEM = 1.0, 0.6, 1.0      # weights: name/brand search, highlights+ingredients, semantic
-SEM_MIN = {"BAAI/bge-small-en-v1.5": 0.63,   # cosine floor for "relevant at all". Starting guesses:
-           "sentence-transformers/all-MiniLM-L6-v2": 0.35}  # tune with the nonsense-query output
+SEM_MIN = {"BAAI/bge-small-en-v1.5": 0.63,   # nonsense queries max 0.587, real queries min 0.680 (eval, 2026-12-08)
+           "sentence-transformers/all-MiniLM-L6-v2": 0.35}  # not built / not evaluated
 PERSONAL_BOOST = 0.06                        # max +6% on a result's score; reorders near-ties only
 
 # ---------- query understanding: price and brand ----------
-_N = r"\$?\s*(\d+(?:\.\d+)?)"
+# numbers in queries are rupees: "serum under 2000", "under ₹2000", "below rs 2000"
+_N = r"(?:\$|₹|rs\.?|inr)?\s*(\d+(?:\.\d+)?)"
 _UNIT = r"(?:\s*(?:ml|oz|mg|fl|g|spf)\b|\s*%)"
-_END = rf"(?!\d|\.\d|{_UNIT})(?:\s*(?:dollars|usd|bucks))?"
+_END = rf"(?!\d|\.\d|{_UNIT})(?:\s*(?:rupees|rs|inr|dollars|usd|bucks))?"
 _BETWEEN = re.compile(rf"\b(?:between|from)\s*{_N}\s*(?:and|to|-)\s*{_N}{_END}", re.I)
 _MAX = re.compile(rf"(?:\b(?:under|below|less than|cheaper than|up to|max(?:imum)?|within)\b|<)\s*{_N}{_END}", re.I)
 _MIN = re.compile(rf"(?:\b(?:over|above|more than|at least|min(?:imum)?)\b|>)\s*{_N}{_END}", re.I)
 
 
 def parse_price(q):
-    """-> (query without the price phrase, min_price, max_price). '30 ml' is never read as a price."""
+    """-> (query without the price phrase, min_price, max_price) in rupees. '30 ml' is never read as a price."""
     lo = hi = None
     m = _BETWEEN.search(q)
     if m:
@@ -115,6 +118,7 @@ def parse_brand(q, brands):
             continue
         return (rest or nb), b
     return q, None
+
 
 def parse_query(df, query):
     text, lo, hi = parse_price(query)
@@ -179,7 +183,7 @@ def taste_vector(E, df, seeds):
 # ---------- the full pipeline ----------
 def hybrid_search(df, E, query, n=20, exclude_ids=None, seeds=None, model_name=DEFAULT_MODEL):
     """
-    Returns (product_ids best first, applied_filters dict).
+    Returns (product_ids best first, applied_filters dict). Applied prices are rupees.
     E: embeddings aligned with df rows, or None (then only the two keyword rankers run).
     exclude_ids: e.g. out-of-stock ids. seeds: the user's positively-rated product ids (light personal boost).
     """
@@ -191,10 +195,11 @@ def hybrid_search(df, E, query, n=20, exclude_ids=None, seeds=None, model_name=D
         mask &= ~df["product_id"].isin(exclude_ids).to_numpy()
     if p["brand"]:
         mask &= (df["brand"] == p["brand"]).to_numpy()
+    price_inr = df[PRICE_COL] * INR_PER_USD
     if p["min_price"] is not None:
-        mask &= (df[PRICE_COL] >= p["min_price"]).to_numpy()
+        mask &= (price_inr >= p["min_price"]).to_numpy()
     if p["max_price"] is not None:
-        mask &= (df[PRICE_COL] <= p["max_price"]).to_numpy()
+        mask &= (price_inr <= p["max_price"]).to_numpy()
     idx = np.where(mask)[0]
     if idx.size == 0:
         return [], applied
@@ -214,7 +219,7 @@ def hybrid_search(df, E, query, n=20, exclude_ids=None, seeds=None, model_name=D
         add([pid for pid, _ in semantic_search(sub, E_sub, text, 50, model_name)], W_SEM)
 
     if not scores:
-        # Nothing matched. Only a filter-only query ("under $30") with a known user can still be answered.
+        # Nothing matched. Only a filter-only query ("under ₹2000") with a known user can still be answered.
         if text.strip() or not seeds or E_sub is None:
             return [], applied
         scores = {pid: 1.0 for pid in sub["product_id"]}   # ordered purely by the personal boost below

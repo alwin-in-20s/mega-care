@@ -74,10 +74,12 @@ class CollaborativeModel:
         self.R = sparse.csr_matrix((w["w"].to_numpy(), (rows, cols)),
                                    shape=(len(self.user_ids), len(self.product_ids)))
 
-        # item-item cosine similarity
-        norms = np.sqrt(self.R.multiply(self.R).sum(axis=0)).A1
+        # item-item cosine; heavy users (e.g. 50 purchases) are down-weighted by 1/sqrt(items)
+        per_user = np.maximum(np.diff(self.R.indptr), 1).astype(float)
+        Ru = (sparse.diags(1.0 / np.sqrt(per_user)) @ self.R).tocsr()
+        norms = np.sqrt(Ru.multiply(Ru).sum(axis=0)).A1
         norms[norms == 0] = 1.0
-        Rn = self.R.multiply(1.0 / norms).tocsr()
+        Rn = Ru.multiply(1.0 / norms).tocsr()
         sim = (Rn.T @ Rn).toarray()
 
         B = (self.R > 0).astype(np.float32)
