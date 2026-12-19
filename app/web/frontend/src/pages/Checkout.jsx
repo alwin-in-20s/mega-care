@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { api, inr } from "../lib/api";
 import { useCart } from "../context/CartContext";
 import PageShell, { Thumb, Empty } from "../components/PageShell";
+import PageBar from "../components/PageBar";
 
 const STATES = [
   "Andhra Pradesh","Arunachal Pradesh","Assam","Bihar","Chhattisgarh","Goa","Gujarat","Haryana",
@@ -68,13 +69,14 @@ export default function Checkout() {
   };
 
   if (!cart) {
-    return <PageShell title="Checkout"><p className="text-sm text-ink/40">{error || "Loading…"}</p></PageShell>;
+    return <PageShell title="Checkout"><PageBar crumbs={[{ label: "Home", to: "/home" }, { label: "Checkout" }]} /><p className="text-sm text-ink/40">{error || "Loading…"}</p></PageShell>;
   }
 
   if (step === "done") {
     const id = order?.order_id ?? order?.id;
     return (
       <PageShell title="Thank you for your order" current={3} max="max-w-2xl">
+        <PageBar crumbs={[{ label: "Home", to: "/home" }, { label: "Checkout" }]} />
         <div className={`${card} text-center`}>
           {id && <p className="text-sm text-ink/60">Order #{id}</p>}
           <p className="text-sm text-ink/60 mt-2">This is a simulated checkout, so no payment was taken.</p>
@@ -88,7 +90,7 @@ export default function Checkout() {
   }
 
   if (cart.items.length === 0) {
-    return <PageShell title="Checkout"><Empty text="Your bag is empty." to="/home" cta="Continue shopping" /></PageShell>;
+    return <PageShell title="Checkout"><PageBar crumbs={[{ label: "Home", to: "/home" }, { label: "Checkout" }]} /><Empty text="Your bag is empty." to="/home" cta="Continue shopping" /></PageShell>;
   }
 
   const summary = (
@@ -111,6 +113,7 @@ export default function Checkout() {
 
   return (
     <PageShell title="Checkout" current={step === "address" ? 1 : 2}>
+      <PageBar crumbs={[{ label: "Home", to: "/home" }, { label: "Checkout" }]} />
       <div className="grid md:grid-cols-3 gap-8">
         <div className="md:col-span-2">
           {step === "address" ? (

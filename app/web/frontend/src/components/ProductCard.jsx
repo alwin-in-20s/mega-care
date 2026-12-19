@@ -57,9 +57,9 @@ export default function ProductCard({ p, priority = false }) {
     >
       <div className="relative">
         <ProductImage product={p} priority={priority} />
-        {p.is_new && (
+        {p.is_new_arrival && (
           <span className="absolute top-3 left-3 bg-ink text-white text-[10px] tracking-widest uppercase px-2.5 py-1 rounded-full">
-            New
+            New arrival
           </span>
         )}
         {inBag > 0 && (

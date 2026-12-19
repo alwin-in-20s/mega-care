@@ -37,6 +37,17 @@ export default function Onboarding() {
     }
   };
 
+  const skip = async () => {
+    setBusy(true);
+    try {
+      await api.setOnboarding("skipped");
+      nav("/home", { replace: true });
+    } catch (e) {
+      setError(e.message);
+      setBusy(false);
+    }
+  };
+
   return (
     <PageBackground variant="glow" className="min-h-screen">
       <div className="max-w-5xl mx-auto px-4 pt-10 pb-32">
@@ -80,7 +91,7 @@ export default function Onboarding() {
       {/* fixed action bar */}
       <div className="fixed bottom-0 inset-x-0 z-20 bg-white/90 backdrop-blur border-t border-neutral-200 px-4 py-4">
         <div className="max-w-5xl mx-auto flex items-center justify-between gap-4">
-          <button onClick={() => nav("/home")} className="text-xs underline text-neutral-500">
+          <button onClick={skip} disabled={busy} className="text-xs underline text-neutral-500">
             Skip for now
           </button>
           <Button onClick={save} disabled={!picked.size || busy} className="rounded-full px-10">

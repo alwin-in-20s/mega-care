@@ -4,6 +4,7 @@ import { api } from "../lib/api";
 import ProductCard, { ProductCardSkeleton } from "../components/ProductCard";
 import PageBackground from "../components/PageBackground";
 import Reveal from "../components/Reveal";
+import PageBar from "../components/PageBar";
 import { Button, EmptyState } from "../components/ui";
 
 const PRICE_BANDS = [
@@ -71,7 +72,7 @@ export default function Search() {
       const price = p.price_inr ?? 0;
       if (price < lo || price >= hi) return false;
       if (brands.size && !brands.has(p.brand)) return false;
-      if (newOnly && !p.is_new) return false;
+      if (newOnly && !p.is_new_arrival) return false;
       return true;
     });
     const by = {
@@ -138,6 +139,7 @@ export default function Search() {
 
   return (
     <div>
+      <PageBar crumbs={[{ label: "Home", to: "/home" }, { label: category && category !== "All" ? category : "Search" }]} />
       {/* header strip */}
       <PageBackground variant="mesh">
         <div className="max-w-7xl mx-auto px-4 py-12 md:py-16">
@@ -167,7 +169,7 @@ export default function Search() {
               ))}
               {band !== "any" && <Chip label={bandLabel} onRemove={() => setBand("any")} />}
               {[...brands].map((b) => <Chip key={b} label={b} onRemove={() => toggleBrand(b)} />)}
-              {newOnly && <Chip label="New" onRemove={() => setNewOnly(false)} />}
+              {newOnly && <Chip label="New arrivals" onRemove={() => setNewOnly(false)} />}
               {hasFilters && (
                 <button onClick={clearAll} className="text-xs underline text-neutral-500">Clear filters</button>
               )}

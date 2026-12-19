@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../lib/api";
 import AuthShell, { FIELD } from "../components/AuthShell";
+import PasswordInput from "../components/PasswordInput";
 import { Button } from "../components/ui";
 
 export default function Register() {
@@ -48,10 +49,12 @@ export default function Register() {
                required minLength={3} maxLength={20} autoComplete="username" />
         <input type="email" className={FIELD} placeholder="Email" value={email} onChange={(e) => setE(e.target.value)}
                required maxLength={100} autoComplete="email" />
-        <input type="password" className={FIELD} placeholder="Password (8+ characters, letter and number)" value={password}
-               onChange={(e) => setP(e.target.value)} required minLength={8} maxLength={64} autoComplete="new-password" />
-        <input type="password" className={FIELD} placeholder="Confirm password" value={confirm}
-               onChange={(e) => setC(e.target.value)} required maxLength={64} autoComplete="new-password" />
+        <PasswordInput placeholder="Password (8+ characters, letter and number)" value={password}
+                       onChange={(e) => setP(e.target.value)} required minLength={8} maxLength={64}
+                       autoComplete="new-password" />
+        <PasswordInput placeholder="Confirm password" value={confirm}
+                       onChange={(e) => setC(e.target.value)} required maxLength={64}
+                       autoComplete="new-password" />
         {error && <p className="text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">{error}</p>}
         <Button disabled={busy} className="w-full rounded-xl">{busy ? "Creating…" : "Create account"}</Button>
       </form>

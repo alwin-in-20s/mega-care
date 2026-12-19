@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import ProductCard from "../components/ProductCard";
 import PageShell, { Empty } from "../components/PageShell";
+import PageBar from "../components/PageBar";
 
 export default function Likes() {
   const [items, setItems] = useState([]);
@@ -17,6 +18,7 @@ export default function Likes() {
 
   return (
     <PageShell title="Your likes" subtitle={items.length ? `${items.length} saved` : "Products you've saved"} max="max-w-7xl">
+      <PageBar crumbs={[{ label: "Home", to: "/home" }, { label: "My likes" }]} />
       {loading ? <p className="text-sm text-ink/40">Loading…</p>
         : error ? <p className="text-sm text-red-600">{error}</p>
         : items.length === 0 ? <Empty text="Nothing saved yet. Tap ♡ on any product." to="/home" cta="Browse products" />

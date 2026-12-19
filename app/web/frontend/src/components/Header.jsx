@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
@@ -8,12 +8,49 @@ const MAIN_ORDER = ["cleansers", "moisturizers", "treatments", "masks", "eye car
 const HIDE = ["skincare", "shop by concern"];
 const low = (c) => c.category.toLowerCase();
 
+function AccountMenu({ full = false }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  const { logout, isAdmin, username } = useAuth();
+  const nav = useNavigate();
+
+  useEffect(() => {
+    const h = (e) => ref.current && !ref.current.contains(e.target) && setOpen(false);
+    document.addEventListener("mousedown", h);
+    return () => document.removeEventListener("mousedown", h);
+  }, []);
+
+  const item = "block w-full text-left px-4 py-2 text-sm hover:bg-neutral-50";
+  const close = () => setOpen(false);
+  return (
+    <div className="relative" ref={ref}>
+      <button onClick={() => setOpen((o) => !o)} className="text-xs tracking-widest uppercase">
+        {full ? "Menu" : "Account"} ▾
+      </button>
+      {open && (
+        <div className="absolute right-0 top-full mt-2 w-48 bg-white border shadow-lg rounded-lg py-2 z-50 normal-case tracking-normal">
+          {username && <p className="px-4 pb-2 mb-1 text-xs text-neutral-500 border-b truncate">Signed in as {username}</p>}
+          {full && (
+            <>
+              <Link to="/home" onClick={close} className={item}>Home</Link>
+              <Link to="/likes" onClick={close} className={item}>Likes</Link>
+              <Link to="/orders" onClick={close} className={item}>Orders</Link>
+            </>
+          )}
+          {isAdmin && <Link to="/admin" onClick={close} className={item}>Admin</Link>}
+          <button className={item} onClick={() => { close(); logout(); nav("/"); }}>Logout</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function Header() {
   const [cats, setCats] = useState([]);
   const [open, setOpen] = useState(null);
   const [q, setQ] = useState("");
   const nav = useNavigate();
-  const { isAuthed, logout } = useAuth();
+  const { isAuthed } = useAuth();
   const { count: cartCount } = useCart();
 
   useEffect(() => {
@@ -42,8 +79,14 @@ export default function Header() {
       </div>
 
       <div className="max-w-7xl mx-auto px-4">
-        <div className="flex items-center justify-between gap-4 py-3">
-          <form onSubmit={submit} className="order-2 md:order-1 w-full md:w-72">
+        <div className="flex flex-wrap md:flex-nowrap items-center justify-between gap-x-4 gap-y-2 py-3">
+          <Link to={isAuthed ? "/home" : "/"} className="order-1 md:order-2 font-serif text-2xl tracking-widest">
+            MEGA CARE
+          </Link>
+
+          <div className="order-2 md:hidden"><AccountMenu full /></div>
+
+          <form onSubmit={submit} className="order-3 md:order-1 w-full md:w-80">
             <input
               value={q}
               onChange={(e) => setQ(e.target.value)}
@@ -52,14 +95,11 @@ export default function Header() {
             />
           </form>
 
-          <Link to={isAuthed ? "/home" : "/"} className="order-1 md:order-2 font-serif text-2xl tracking-widest text-center">
-            MEGA CARE
-          </Link>
-
-          <nav className="hidden md:flex order-3 items-center gap-6 text-xs tracking-widest uppercase w-72 justify-end">
+          <nav className="hidden md:flex order-3 items-center gap-6 text-xs tracking-widest uppercase md:w-80 justify-end">
+            <Link to="/home">Home</Link>
             <Link to="/likes">Likes</Link>
             <Link to="/orders">Orders</Link>
-            <button onClick={() => { logout(); nav("/"); }} className="uppercase">Logout</button>
+            <AccountMenu />
             <Link to="/cart" className="relative">
               Bag
               <span className="ml-1 inline-flex items-center justify-center w-5 h-5 rounded-full bg-black text-white text-[10px]">

@@ -8,6 +8,9 @@ Runtime:      load_embeddings(df) -> matrix aligned to df rows, or None if not b
 import hashlib
 import json
 import sys
+import os
+import threading
+import time
 from functools import lru_cache
 from pathlib import Path
 
@@ -56,39 +59,107 @@ def _normalise(m):
     return m / n
 
 
-def build_embeddings(df, model_name=DEFAULT_MODEL):
-    texts = [product_text(r) for _, r in df.iterrows()]
-    vecs = _normalise(np.array(list(_get_model(model_name).embed(texts, batch_size=64))))
-    npy, meta = _paths(model_name)
+_cache = {}                      # model_name -> {product_id: (text_hash, vector)}
+_cache_lock = threading.Lock()   # guards _cache
+_sync_lock = threading.Lock()    # only one sync at a time
+
+
+def _read_disk(model_name):
+    npy, meta_path = _paths(model_name)
+    if not (npy.exists() and meta_path.exists()):
+        return {}
+    meta = json.loads(meta_path.read_text())
+    if meta.get("model") != model_name:
+        return {}
+    vecs = np.load(npy)
+    return {pid: (meta["text_hashes"].get(pid), vecs[i]) for i, pid in enumerate(meta["ids"])}
+
+
+def _store(model_name):
+    with _cache_lock:
+        if model_name not in _cache:
+            _cache[model_name] = _read_disk(model_name)
+        return _cache[model_name]
+
+
+def _write_disk(model_name, ids, entries):
+    npy, meta_path = _paths(model_name)
     MODELS_DIR.mkdir(exist_ok=True)
-    np.save(npy, vecs)
-    meta.write_text(json.dumps({
+    tmp_npy = npy.with_name(npy.stem + ".tmp.npy")
+    tmp_meta = meta_path.with_name(meta_path.stem + ".tmp.json")
+    np.save(tmp_npy, np.stack([entries[p][1] for p in ids]))
+    tmp_meta.write_text(json.dumps({
         "model": model_name,
-        "ids": list(df["product_id"]),
-        "text_hashes": {pid: _hash(t) for pid, t in zip(df["product_id"], texts)},
+        "ids": ids,
+        "text_hashes": {p: entries[p][0] for p in ids},
     }))
-    return vecs
+    os.replace(tmp_npy, npy)           # atomic: a crash never leaves a half-written file
+    os.replace(tmp_meta, meta_path)
+
+
+def sync_embeddings(df, model_name=DEFAULT_MODEL, force=False):
+    """Embed only new/changed products, drop removed ones. Returns how many were embedded."""
+    with _sync_lock:
+        entries = {} if force else dict(_store(model_name))
+        ids = list(df["product_id"])
+        texts = [product_text(r) for _, r in df.iterrows()]
+        hashes = [_hash(t) for t in texts]
+        todo = [i for i, (pid, h) in enumerate(zip(ids, hashes))
+                if pid not in entries or entries[pid][0] != h]
+        removed = set(entries) - set(ids)
+        if not todo and not removed:
+            return 0
+        if todo:
+            new = _normalise(np.array(list(
+                _get_model(model_name).embed([texts[i] for i in todo], batch_size=64))))
+            for k, i in enumerate(todo):
+                entries[ids[i]] = (hashes[i], new[k])
+        for pid in removed:
+            del entries[pid]
+        _write_disk(model_name, ids, entries)
+        with _cache_lock:
+            _cache[model_name] = entries
+        return len(todo)
+
+
+def build_embeddings(df, model_name=DEFAULT_MODEL):
+    """Full rebuild (kept for run_search_eval and --full)."""
+    sync_embeddings(df, model_name, force=True)
+    return load_embeddings(df, model_name)
 
 
 def load_embeddings(df, model_name=DEFAULT_MODEL):
-    """Matrix whose rows line up with df rows. None (with a message) if missing or out of date."""
-    npy, meta_path = _paths(model_name)
-    if not npy.exists() or not meta_path.exists():
-        print(f"[embeddings] not built for {model_name}. Run: python -m src.embeddings {model_name}")
+    """Matrix aligned to df rows. Products not embedded yet get a zero row (no semantic score)."""
+    entries = _store(model_name)
+    if not entries:
+        print(f"[embeddings] nothing built yet for {model_name}; the watcher will build it.")
         return None
-    meta = json.loads(meta_path.read_text())
-    vecs = np.load(npy)
-    pos = {pid: i for i, pid in enumerate(meta["ids"])}
-    rows, stale = [], 0
-    for pid, (_, r) in zip(df["product_id"], df.iterrows()):
-        if pid not in pos or meta["text_hashes"].get(pid) != _hash(product_text(r)):
-            stale += 1
-        else:
-            rows.append(pos[pid])
-    if stale:
-        print(f"[embeddings] {stale} products are new or changed. Rebuild: python -m src.embeddings {model_name}")
-        return None
-    return vecs[rows]
+    zero = np.zeros(len(next(iter(entries.values()))[1]), dtype=np.float32)
+    return np.stack([entries[p][1] if p in entries else zero for p in df["product_id"]])
+
+
+def start_auto_sync(get_df, model_name=DEFAULT_MODEL, interval=None, on_update=None):
+    """Background thread: every `interval` s, embed whatever is new/changed in the products table."""
+    interval = interval or int(os.getenv("EMBED_SYNC_SECONDS", "1800"))
+
+    def loop():
+        last_sig = None
+        while True:
+            try:
+                d = get_df()
+                n = sync_embeddings(d, model_name)
+                sig = hash(tuple(d["product_id"]))
+                if on_update and (n or (last_sig is not None and sig != last_sig)):
+                    on_update()
+                last_sig = sig
+                if n:
+                    print(f"[embeddings] auto-embedded {n} new/changed products")
+            except Exception as e:           # never let the watcher die
+                print(f"[embeddings] auto-sync error: {e}")
+            time.sleep(interval)
+    t = threading.Thread(target=loop, daemon=True, name="embedding-watcher")
+    t.start()
+    return t
 
 
 @lru_cache(maxsize=512)
@@ -106,7 +177,9 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
     from sqlalchemy import text as sql
     from src.database import engine
-    name = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_MODEL
+    args = sys.argv[1:]
+    names = [a for a in args if not a.startswith("--")]
+    name = names[0] if names else DEFAULT_MODEL
     d = pd.read_sql(sql("SELECT * FROM products"), engine)
-    v = build_embeddings(d, name)
-    print(f"Saved {v.shape[0]} x {v.shape[1]} embeddings for {name} to {_paths(name)[0]}")
+    n = sync_embeddings(d, name, force="--full" in args)
+    print(f"Embedded {n} products for {name}. Total {len(d)}.")

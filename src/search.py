@@ -37,18 +37,21 @@ def search(df: pd.DataFrame, query: str, n: int = 20) -> pd.DataFrame:
         t = _normalize(t)
         mask &= text.str.contains(t, regex=False)
         in_name &= name.str.contains(t, regex=False)
-    res = df[mask].assign(_in_name=in_name[mask])
+    res = df[mask].assign(_in_name=in_name[mask],
+                          _tie=pd.util.hash_pandas_object(df.loc[mask, "product_id"], index=False))
     keys, asc = ["_in_name"], [False]        # name/brand matches first
     if "popularity" in res.columns:          # optional tie-break
         keys.append("popularity")
         asc.append(False)
-    return res.sort_values(keys, ascending=asc, kind="stable").head(n).drop(columns="_in_name")
+    keys.append("_tie")                      # table order no longer decides ties
+    asc.append(True)
+    return res.sort_values(keys, ascending=asc, kind="stable").head(n).drop(columns=["_in_name", "_tie"])
 
 
 # ---------- tuning knobs (set from src/evaluation.py results) ----------
 RRF_K = 60
 W_NAME, W_FIELD, W_SEM = 1.0, 0.6, 1.0      # weights: name/brand search, highlights+ingredients, semantic
-SEM_MIN = {"BAAI/bge-small-en-v1.5": 0.63,   # nonsense queries max 0.587, real queries min 0.680 (eval, 2026-12-08)
+SEM_MIN = {"BAAI/bge-small-en-v1.5": 0.60,   # nonsense queries max 0.587, real queries min 0.680 (eval, 2026-12-08)
            "sentence-transformers/all-MiniLM-L6-v2": 0.35}  # not built / not evaluated
 PERSONAL_BOOST = 0.06                        # max +6% on a result's score; reorders near-ties only
 
@@ -141,20 +144,27 @@ def _tokens(text):
 
 
 def field_search(df, text, k=50):
-    """Products whose name/highlights/ingredients contain most of the query words (for 'retinol', 'ceramide'...)."""
+    """Products matching most query words; name and highlight matches rank higher."""
     toks = _tokens(text)
     if not toks:
         return []
-    blob = (df["name"].fillna("") + " " + df["highlights"].fillna("") + " " +
-            df["ingredients"].fillna("")).str.lower()
+    name = df["name"].fillna("").str.lower()
+    high = df["highlights"].fillna("").str.lower()
+    blob = name + " " + high + " " + df["ingredients"].fillna("").str.lower()
     hits = np.zeros(len(df))
+    score = np.zeros(len(df))
     for t in toks:
-        hits += blob.str.contains(r"\b" + re.escape(t), regex=True).to_numpy()
-    need = max(1, int(np.ceil(len(toks) * 0.6)))
-    idx = np.where(hits >= need)[0]
+        pat = r"\b" + re.escape(t)
+        h = blob.str.contains(pat, regex=True).to_numpy()
+        hits += h
+        score += (h + 0.5 * name.str.contains(pat, regex=True).to_numpy()
+                    + 0.25 * high.str.contains(pat, regex=True).to_numpy())
+    idx = np.where(hits >= max(1, int(np.ceil(len(toks) * 0.6))))[0]
     if idx.size == 0:
         return []
-    order = idx[np.argsort(-hits[idx], kind="stable")][:k]
+    # ties are broken by a hash of the id, so table order no longer favours old products
+    tie = pd.util.hash_pandas_object(df["product_id"], index=False).to_numpy()
+    order = idx[np.lexsort((tie[idx], -score[idx]))][:k]
     return list(df["product_id"].iloc[order])
 
 
@@ -229,7 +239,11 @@ def hybrid_search(df, E, query, n=20, exclude_ids=None, seeds=None, model_name=D
         if tv is not None:
             pos = {pid: i for i, pid in enumerate(df["product_id"])}
             cand = list(scores)
-            aff = np.array([float(E[pos[pid]] @ tv) for pid in cand])
+            rows = np.array([pos[pid] for pid in cand])
+            has_vec = np.linalg.norm(E[rows], axis=1) > 0
+            aff = E[rows] @ tv
+            if has_vec.any():
+                aff[~has_vec] = aff[has_vec].mean()     # unembedded products get a neutral boost
             span = aff.max() - aff.min()
             if span > 1e-9:
                 aff = (aff - aff.min()) / span

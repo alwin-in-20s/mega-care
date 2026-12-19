@@ -4,9 +4,12 @@ import { api, inr } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 import ProductCard from "../components/ProductCard";
+import ProductRow from "../components/ProductRow";
+import RoutineRow from "../components/RoutineRow";
 import ProductImage from "../components/ProductImage";
 import PageBackground from "../components/PageBackground";
 import Reveal from "../components/Reveal";
+import PageBar from "../components/PageBar";
 import { Button, Section, SectionHeader, Skeleton } from "../components/ui";
 
 // Sephora text fields often look like "['Vegan', 'Good for: Dryness']"
@@ -35,18 +38,22 @@ function Stars({ value, onPick }) {
   );
 }
 
-function Row({ tone, title, items }) {
+function Row({ tone, title, items, slide = false }) {
   if (!items?.length) return null;
   return (
     <Section tone={tone}>
       <Reveal><SectionHeader title={title} /></Reveal>
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-4 md:gap-5">
-        {items.map((p, i) => (
-          <Reveal key={p.product_id} delay={(i % 5) * 80}>
-            <ProductCard p={p} />
-          </Reveal>
-        ))}
-      </div>
+      {slide ? (
+        <ProductRow items={items} />
+      ) : (
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-4 md:gap-5">
+          {items.map((p, i) => (
+            <Reveal key={p.product_id} delay={(i % 5) * 80}>
+              <ProductCard p={p} />
+            </Reveal>
+          ))}
+        </div>
+      )}
     </Section>
   );
 }
@@ -62,14 +69,17 @@ export default function ProductDetails() {
   const [rating, setRating] = useState(null);
   const [qty, setQty] = useState(1);
   const [added, setAdded] = useState(false);
-
+  const [fresh, setFresh] = useState([]);
   useEffect(() => {
-    setP(null); setError(""); setQty(1);
+    setP(null); setError(""); setQty(1); setFresh([]);
     window.scrollTo(0, 0);
     if (isAuthed) api.view(id).catch(() => {});
     api.product(id)
       .then((d) => { setP(d); setLiked(!!d.liked); setRating(d.user_rating ?? null); })
       .catch((e) => setError(e.message));
+    api.productNewArrivals(id)
+      .then((d) => { setFresh(d); api.logImpressions(crypto.randomUUID(), "product_page", d); })
+      .catch(() => {});
   }, [id, isAuthed]);
 
   const needLogin = () => { nav("/login"); return false; };
@@ -120,6 +130,8 @@ export default function ProductDetails() {
 
   return (
     <div>
+      <PageBar crumbs={[{ label: "Home", to: "/home" },
+        { label: p.subcategory, to: `/search?category=${encodeURIComponent(p.subcategory)}` }, { label: p.name }]} />
       <PageBackground variant="mesh">
         <div className="max-w-7xl mx-auto px-4 pt-6 pb-14">
           <p className="text-xs text-neutral-500">
@@ -133,9 +145,9 @@ export default function ProductDetails() {
               <Reveal>
                 <div className="relative">
                   <ProductImage product={p} priority className="rounded-3xl shadow-xl ring-1 ring-white" />
-                  {p.is_new && (
+                  {p.is_new_arrival && (
                     <span className="absolute top-4 left-4 bg-ink text-white text-[10px] tracking-widest uppercase px-3 py-1 rounded-full">
-                      New
+                      New arrival
                     </span>
                   )}
                 </div>
@@ -210,8 +222,10 @@ export default function ProductDetails() {
         </div>
       </PageBackground>
 
-      <Row tone="blush" title="Similar products" items={p.similar} />
-      <Row tone="white" title="Customers also liked" items={p.also_liked} />
+      <RoutineRow key={id} tone="blush" load={(s) => api.routineForProduct(id, s)} />
+      <Row tone="white" title="Similar products" items={p.similar} slide />
+      <Row tone="blush" title="Customers also liked" items={p.also_liked} slide />
+      <Row tone="white" title="New arrivals" items={fresh} slide />
     </div>
   );
 }

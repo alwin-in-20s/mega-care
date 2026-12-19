@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, inr } from "../lib/api";
 import PageShell, { Thumb, Empty } from "../components/PageShell";
+import PageBar from "../components/PageBar";
 
 const RATE = 88;   // only used if the backend still returns USD totals
 
@@ -22,6 +23,7 @@ export default function Orders() {
 
   return (
     <PageShell title="Your orders" max="max-w-4xl">
+      <PageBar crumbs={[{ label: "Home", to: "/home" }, { label: "My orders" }]} />
       {loading ? <p className="text-sm text-ink/40">Loading…</p>
         : error ? <p className="text-sm text-red-600">{error}</p>
         : orders.length === 0 ? <Empty text="No orders yet." to="/home" cta="Start shopping" />

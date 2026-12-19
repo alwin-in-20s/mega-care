@@ -1,22 +1,25 @@
-import os
+import sys
+from pathlib import Path
+
 import pandas as pd
-from dotenv import load_dotenv
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import URL
 
-load_dotenv()
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
 
-url = URL.create(
+from src import config
+
+engine = create_engine(URL.create(
     "postgresql+psycopg2",
-    username=os.getenv("DB_USER"),
-    password=os.getenv("DB_PASSWORD"),
-    host=os.getenv("DB_HOST"),
-    port=int(os.getenv("DB_PORT")),
-    database=os.getenv("DB_NAME"),
-)
-engine = create_engine(url)
+    username=config.DB_USER,
+    password=config.DB_PASSWORD,
+    host=config.DB_HOST,
+    port=config.DB_PORT,
+    database=config.DB_NAME,
+))
 
-df = pd.read_csv("data/processed/products_clean.csv")
+df = pd.read_csv(config.CLEAN_CSV)
 print("CSV rows:", df.shape)
 
 with engine.begin() as conn:

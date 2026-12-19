@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import ProductCard, { ProductCardSkeleton } from "../components/ProductCard";
 import PageBackground from "../components/PageBackground";
@@ -41,34 +41,57 @@ function Row({ tone, title, subtitle, items, loading, empty, right, priority = f
 
 export default function Home() {
   const [q, setQ] = useState("");
+  const viewId = useRef(crypto.randomUUID());
+  const [nw, setNw] = useState({ for_you: [], browse: [] });
+  const [nwLoading, setNwLoading] = useState(true);
   const [cats, setCats] = useState([]);
   const [rec, setRec] = useState({ mode: "community", items: [] });
   const [recLoading, setRecLoading] = useState(true);
   const [sort, setSort] = useState("engagement");
   const [top, setTop] = useState([]);
   const [topLoading, setTopLoading] = useState(true);
+  const [bannerOff, setBannerOff] = useState(false);
   const nav = useNavigate();
+  const { key } = useLocation();
 
   useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    setRecLoading(true);
     api.categories().then((d) => setCats(Array.isArray(d) ? d : [])).catch(() => {});
     api.recommended(12).then(setRec).catch(() => {}).finally(() => setRecLoading(false));
-  }, []);
+  }, [key]);
+
+  useEffect(() => {
+    viewId.current = crypto.randomUUID();
+    setNwLoading(true);
+    api.newArrivals().then((d) => {
+      setNw(d);
+      api.logImpressions(viewId.current, "for_you", d.for_you);
+      api.logImpressions(viewId.current, "browse", d.browse);
+    }).catch(() => {}).finally(() => setNwLoading(false));
+  }, [key]);
+
+  useEffect(() => {
+    if (!recLoading) api.logImpressions(viewId.current, "recommended", rec.items);
+  }, [recLoading, rec.items]);
 
   useEffect(() => {
     setTopLoading(true);
     api.top(sort).then((d) => setTop(Array.isArray(d) ? d : [])).catch(() => setTop([])).finally(() => setTopLoading(false));
-  }, [sort]);
+  }, [sort, key]);
 
   const submit = (e) => {
     e.preventDefault();
     if (q.trim()) nav(`/search?q=${encodeURIComponent(q.trim())}`);
   };
 
-  const recTitle = rec.mode === "community" ? "Popular right now" : "Recommended for you";
-  const recSub =
-    rec.mode === "onboarding" ? "Picked from the categories you chose"
-    : rec.mode === "personal" ? "Based on what you like"
-    : "Loved by our community";
+  const TITLES = {
+    community: ["Popular right now", "Loved by our community"],
+    discover: ["Discover", "A little of everything. Pick your interests for personal picks."],
+    onboarding: ["Recommended for you", "Picked from the categories you chose"],
+    personal: ["Recommended for you", "Based on what you like"],
+  };
+  const [recTitle, recSub] = TITLES[rec.mode] || TITLES.community;
 
   return (
     <div>
@@ -118,6 +141,18 @@ export default function Home() {
         </section>
       </PageBackground>
 
+      {rec.mode === "discover" && !bannerOff && (
+        <div className="bg-blush border-y border-neutral-200">
+          <div className="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-4 text-sm">
+            <p className="text-neutral-700">Tell us what you love and we'll personalise this page.</p>
+            <div className="flex items-center gap-4 shrink-0">
+              <Link to="/onboarding" className="underline text-rosewood">Choose interests</Link>
+              <button onClick={() => setBannerOff(true)} aria-label="Dismiss" className="text-neutral-400 hover:text-neutral-700">✕</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <Row
         tone="blush"
         title={recTitle}
@@ -127,6 +162,15 @@ export default function Home() {
         empty="Nothing to show yet."
         priority
       />
+
+      {nw.for_you.length >= 5 && (
+        <Row tone="white" title="New for you" subtitle="Fresh arrivals that match your taste"
+             items={nw.for_you} loading={false} empty="" />
+      )}
+      {(nwLoading || nw.browse.length > 0) && (
+        <Row tone="blush" title="New arrivals" subtitle="Just added to Mega Care"
+             items={nw.browse} loading={nwLoading} empty="" />
+      )}
 
       <Row
         tone="white"
